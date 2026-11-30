@@ -42,6 +42,18 @@ class Settings(BaseSettings):
     gemini_transcription_model_timeout_seconds: int = Field(default=60, gt=0)
     gemini_transcription_timeout_seconds: int = Field(default=180, gt=0)
 
+    # Audio synthesis
+    gemini_tts_models: list[str] = Field(min_length=1)
+    gemini_tts_voice: str
+
+    gemini_tts_model_timeout_seconds: int = 30
+    gemini_tts_timeout_seconds: int = 60
+
+    # Audio conversion
+    audio_conversion_timeout_seconds: int = 10
+    audio_synthesis_max_duration_seconds: int = 300
+    audio_synthesis_max_file_size_bytes: int = 5 * 1024 * 1024
+
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",
         env_file_encoding="utf-8",

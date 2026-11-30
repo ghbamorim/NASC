@@ -25,7 +25,7 @@ async def process_channel_message(
 ) -> ChannelMessageResponse:
     service = ChannelMessageService(db)
     async with asyncio.timeout(settings.channel_message_timeout_seconds):
-        conversation_id, response = await service.process(
+        return await service.process(
             channel=data.channel,
             external_user_id=data.external_user_id,
             external_chat_id=data.external_chat_id,
@@ -35,10 +35,3 @@ async def process_channel_message(
             message=data.message,
             voice=data.voice,
         )
-
-    return ChannelMessageResponse(
-        conversation_id=conversation_id,
-        message_type=data.message_type,
-        response_type=service.get_response_type(data.message_type),
-        response=response,
-    )

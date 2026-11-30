@@ -10,16 +10,14 @@ import boto3
 def get_channel_api_key() -> str:
     client = boto3.client("secretsmanager")
 
-    result = client.get_secret_value(
-        SecretId=os.environ["SECRET_ID"]
-    )
+    result = client.get_secret_value(SecretId=os.environ["SECRET_ID"])
 
     return json.loads(result["SecretString"])["CHANNEL_API_KEY"]
 
 
 def process_message(payload: dict) -> dict:
     request = Request(
-        url=f'{os.environ["API_URL"]}/channel-messages',
+        url=f"{os.environ['API_URL']}/channel-messages",
         data=json.dumps(payload).encode("utf-8"),
         headers={
             "Content-Type": "application/json",
@@ -40,15 +38,17 @@ def publish_response(payload: dict, response: dict) -> None:
 
     client.send_message(
         QueueUrl=os.environ["OUTBOUND_QUEUE_URL"],
-        MessageBody=json.dumps({
-            "external_chat_id": payload["external_chat_id"],
-            "message_type": response.get(
-                "message_type",
-                payload.get("message_type", "text"),
-            ),
-            "response_type": response.get("response_type", "text"),
-            "response": response["response"],
-        }),
+        MessageBody=json.dumps(
+            {
+                "external_chat_id": payload["external_chat_id"],
+                "message_type": response.get(
+                    "message_type",
+                    payload.get("message_type", "text"),
+                ),
+                "response_type": response.get("response_type", "text"),
+                "response": response["response"],
+            }
+        ),
         MessageGroupId=payload["external_chat_id"],
         MessageDeduplicationId=payload["external_message_id"],
     )

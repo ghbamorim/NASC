@@ -12,16 +12,36 @@ resource "aws_lambda_function" "telegram_send_message" {
   )
 
   memory_size = 128
-  timeout     = 30
+  timeout     = 120
+
+  logging_config {
+    log_format            = "JSON"
+    application_log_level = "INFO"
+    system_log_level      = "INFO"
+  }
+  vpc_config {
+    subnet_ids = [
+      aws_subnet.private_a.id
+    ]
+
+    security_group_ids = [
+      aws_security_group.telegram_process_message.id
+    ]
+  }
 
   environment {
     variables = {
-      SECRET_ID = aws_secretsmanager_secret.app.name
+      SECRET_ID           = aws_secretsmanager_secret.app.name
+      API_URL             = "http://${aws_instance.main.private_ip}:8000"
+      API_TIMEOUT_SECONDS = "80"
     }
   }
 
   depends_on = [
-    aws_iam_role_policy.telegram_send_message
+    aws_iam_role_policy.telegram_send_message,
+    aws_route.private_nat,
+    aws_vpc_security_group_egress_rule.lambda_https,
+    aws_vpc_security_group_egress_rule.lambda_fastapi
   ]
 }
 

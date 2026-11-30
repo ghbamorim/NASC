@@ -38,5 +38,5 @@ class ChannelMessageRequest(BaseModel):
 class ChannelMessageResponse(BaseModel):
     conversation_id: UUID | None = None
     message_type: Literal["text", "voice"] = "text"
-    response_type: Literal["text"] = "text"
+    response_type: Literal["text", "voice"] = "text"
     response: str

@@ -85,7 +85,7 @@ resource "aws_vpc_security_group_ingress_rule" "rds_postgres" {
 
 resource "aws_vpc_security_group_egress_rule" "lambda_https" {
   security_group_id = aws_security_group.telegram_process_message.id
-  description       = "Allow HTTPS to AWS services"
+  description       = "Allow HTTPS to AWS services and Telegram API"
   cidr_ipv4         = "0.0.0.0/0"
   from_port         = 443
   to_port           = 443

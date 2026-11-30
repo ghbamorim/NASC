@@ -1,6 +1,5 @@
 from datetime import UTC, datetime
 from typing import Literal
-from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -8,7 +7,10 @@ from app.core.exceptions import AudioProcessingError
 from app.models.channel_user import ChannelUser
 from app.models.user import User
 from app.repositories.channel_conversation import ChannelConversationRepository
-from app.schemas.channel_messages import VoiceMetadata
+from app.schemas.channel_messages import (
+    ChannelMessageResponse,
+    VoiceMetadata,
+)
 from app.services.audio_transcription import AudioTranscriptionService
 from app.services.channel_user import ChannelUserService
 from app.services.chat import ChatService
@@ -33,12 +35,6 @@ class ChannelMessageService:
         self.audio_transcription_service = (
             audio_transcription_service or AudioTranscriptionService()
         )
-
-    @staticmethod
-    def get_response_type(
-        message_type: Literal["text", "voice"],
-    ) -> Literal["text"]:
-        return "text"
 
     async def _process_command(
         self,
@@ -72,6 +68,17 @@ class ChannelMessageService:
 
         return "Sua conta foi vinculada ao NASC com sucesso."
 
+    async def _process_audio(
+        self,
+        voice: VoiceMetadata | None,
+    ) -> str:
+        if voice is None:
+            raise ValueError("Voice metadata is required.")
+
+        audio = await self.telegram_audio_service.download(voice)
+
+        return await self.audio_transcription_service.transcribe(audio)
+
     async def process(
         self,
         channel: str,
@@ -82,12 +89,20 @@ class ChannelMessageService:
         message_type: Literal["text", "voice"],
         message: str | None,
         voice: VoiceMetadata | None,
-    ) -> tuple[UUID | None, str]:
+    ) -> ChannelMessageResponse:
         if channel != "telegram":
-            return None, "Canal não suportado."
+            return ChannelMessageResponse(
+                message_type=message_type,
+                response_type="text",
+                response="Canal não suportado.",
+            )
 
         if external_user_id != external_chat_id:
-            return None, "Utilize uma conversa privada com o bot."
+            return ChannelMessageResponse(
+                message_type=message_type,
+                response_type="text",
+                response="Utilize uma conversa privada com o bot.",
+            )
 
         await self.channel_conversation_repository.lock(
             channel=channel,
@@ -106,7 +121,11 @@ class ChannelMessageService:
         )
 
         if channel_user is not None and (user is None or not user.is_active):
-            return None, "Sua conta está inativa."
+            return ChannelMessageResponse(
+                message_type=message_type,
+                response_type="text",
+                response="Sua conta está inativa.",
+            )
 
         if message_type == "text" and message is not None:
             command_response = await self._process_command(
@@ -117,22 +136,38 @@ class ChannelMessageService:
             )
 
             if command_response is not None:
-                return None, command_response
+                return ChannelMessageResponse(
+                    message_type=message_type,
+                    response_type="text",
+                    response=command_response,
+                )
 
         if channel_user is None or user is None:
-            return None, "Sua conta não está vinculada ao NASC."
+            return ChannelMessageResponse(
+                message_type=message_type,
+                response_type="text",
+                response="Sua conta não está vinculada ao NASC.",
+            )
 
         received_at = datetime.fromtimestamp(message_date, tz=UTC)
 
         if received_at < channel_user.created_at:
-            return None, "Mensagem anterior à vinculação atual."
+            return ChannelMessageResponse(
+                message_type=message_type,
+                response_type="text",
+                response="Mensagem anterior à vinculação atual.",
+            )
 
         if (
             message_type == "text"
             and message is not None
             and message.strip().startswith("/")
         ):
-            return None, "Comando não reconhecido."
+            return ChannelMessageResponse(
+                message_type=message_type,
+                response_type="text",
+                response="Comando não reconhecido.",
+            )
 
         conversation_id = (
             await self.channel_conversation_repository.get_conversation_id(
@@ -141,25 +176,30 @@ class ChannelMessageService:
             )
         )
 
-        if conversation_id is not None and message_type == "voice":
-            existing_response = await self.chat_service.get_existing_response(
-                conversation_id=conversation_id,
-                user_id=user.id,
-                external_message_id=external_message_id,
-            )
-
-            if existing_response is not None:
-                return conversation_id, existing_response
-
         if message_type == "voice":
-            if voice is None:
-                raise ValueError("Voice metadata is required.")
+            if conversation_id is not None:
+                existing_response = await self.chat_service.get_existing_response(
+                    conversation_id=conversation_id,
+                    user_id=user.id,
+                    external_message_id=external_message_id,
+                )
+
+                if existing_response is not None:
+                    return ChannelMessageResponse(
+                        conversation_id=conversation_id,
+                        message_type=message_type,
+                        response_type="voice",
+                        response=existing_response,
+                    )
 
             try:
-                audio = await self.telegram_audio_service.download(voice)
-                message = await self.audio_transcription_service.transcribe(audio)
+                message = await self._process_audio(voice)
             except AudioProcessingError as exc:
-                return None, str(exc)
+                return ChannelMessageResponse(
+                    message_type=message_type,
+                    response_type="text",
+                    response=str(exc),
+                )
 
         if message is None:
             raise ValueError("Message content is required.")
@@ -180,4 +220,9 @@ class ChannelMessageService:
                 conversation_id=conversation_id,
             )
 
-        return conversation_id, response
+        return ChannelMessageResponse(
+            conversation_id=conversation_id,
+            message_type=message_type,
+            response_type=message_type,
+            response=response,
+        )

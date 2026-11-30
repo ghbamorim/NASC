@@ -5,5 +5,12 @@
       "envManager": "ms-python.python:venv",
       "packageManager": "ms-python.python:uv"
     }
+  ],
+  "python.analysis.exclude": [
+    "**/.venv/**",
+    "**/.terraform/**",
+    "**/__pycache__/**",
+    "**/node_modules/**",
+    "**/.git/**"
   ]
 }

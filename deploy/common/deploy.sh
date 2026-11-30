@@ -19,6 +19,8 @@ export DB_HOST="${3:?Database host is required}"
 export GEMINI_CHAT_MODELS="${4:?Gemini chat models are required}"
 export GEMINI_TRANSCRIPTION_MODELS="${5:?Gemini transcription models are required}"
 ENVIRONMENT="${6:?Environment is required}"
+export GEMINI_TTS_MODELS="${7:?Gemini TTS models are required}"
+export GEMINI_TTS_VOICE="${8:?Gemini TTS voice is required}"
 
 REGISTRY="${BACKEND_IMAGE%%/*}"
 
