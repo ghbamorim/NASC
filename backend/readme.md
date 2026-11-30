@@ -10,6 +10,7 @@ NASC is an AI-powered support assistant for parents and caregivers of autistic c
 - Telegram Bot API
 - AWS and Terraform
 - Docker and GitHub Actions
+- FFmpeg (audio conversion)
 
 ## Telegram Integration
 
@@ -20,9 +21,12 @@ The Telegram integration supports:
 - Incoming text and voice messages.
 - Audio transcription using Google Gemini.
 - Conversation history and context preservation.
-- Text responses regardless of the incoming message type.
+- Text responses to incoming text messages.
+- Voice responses with accompanying text for normal agent replies to incoming voice messages.
+- Text-only responses for commands and processing errors.
+- Text fallback when audio synthesis or conversion fails before delivery.
 
-### Voice Message Limits
+### Incoming Voice Message Limits
 
 | Parameter                       | Default     |
 | ------------------------------- | ----------- |
@@ -39,14 +43,40 @@ Audio attachments, documents, and videos are not supported.
 
 Audio files are processed in memory without permanent audio storage. Transcriptions are stored as text in the conversation history.
 
+### Outgoing Voice Responses
+
+The backend synthesizes speech using Google Gemini and converts WAV audio to OGG/Opus using FFmpeg. Audio is processed in memory; the conversation history and SQS response payloads remain textual.
+
+| Parameter | Default |
+| --- | --- |
+| Output format | OGG/Opus, mono, 32 kbps |
+| Maximum synthesis input | 4096 characters |
+| Maximum file size | 5 MiB |
+| Maximum duration | 300 seconds |
+| Synthesis timeout per model | 30 seconds |
+| Total synthesis timeout | 60 seconds |
+| Conversion timeout | 10 seconds |
+| Lambda Send API timeout | 80 seconds |
+| Lambda Send timeout | 120 seconds |
+| Outbound queue visibility timeout | 720 seconds |
+
+The Lambda Send function calls the internal `POST /audio/synthesize` endpoint using the `X-Channel-API-Key` header. The request is JSON with a `text` field, and a successful response contains binary `audio/ogg`. Invalid input returns 422, invalid authentication returns 401, synthesis or conversion failures return 502, and processing timeouts return 504.
+
+Voice responses include the original text as a caption when it fits within 1024 UTF-16 code units. Longer text is sent separately, split into messages of at most 4096 UTF-16 code units. If synthesis fails, the response is delivered as text instead. Telegram delivery failures are retried through SQS; occasional duplicate or partially repeated deliveries are possible.
+
+The synthesis limits are provisional pending validation with longer responses.
+
 ## AI Configuration
 
-Chat and transcription use independent, ordered lists of Gemini models:
+Chat, transcription, and speech synthesis use independent, ordered lists of Gemini models:
 
 - `GEMINI_CHAT_MODELS`
 - `GEMINI_TRANSCRIPTION_MODELS`
+- `GEMINI_TTS_MODELS`
 
 The first model is the primary model. Subsequent models are fallback options.
+
+Speech synthesis defaults to `gemini-3.8-flash-tts` with `gemini-3.8-flash-lite-tts` as fallback, using the `Charon` voice configured through `GEMINI_TTS_VOICE`.
 
 See `backend/.env.example` for available environment variables and default processing limits.
 
@@ -123,10 +153,11 @@ flowchart TD
     Backend <--> Gemini
     Process --> Outbound
     Outbound --> Send
+    Send <-->|Audio synthesis| Backend
     Send --> Telegram
 ```
 
-This architecture is independently provisioned for each active environment.
+This architecture is independently provisioned for each active environment. The Process and Send Lambdas use the private subnet and existing EC2 NAT routing. The Send Lambda requests audio from the private FastAPI endpoint only for voice responses.
 
 ### Terraform State
 
@@ -243,6 +274,8 @@ Each active environment has its own GitHub Environment and environment-specific 
 | `AWS_REGION`                  | AWS deployment region                      |
 | `GEMINI_CHAT_MODELS`          | Ordered list of chat models                |
 | `GEMINI_TRANSCRIPTION_MODELS` | Ordered list of transcription models       |
+| `GEMINI_TTS_MODELS` | Ordered list of speech synthesis models |
+| `GEMINI_TTS_VOICE` | Speech synthesis voice |
 
 GitHub Actions authenticates with AWS through OIDC, without requiring permanent AWS access keys in GitHub Secrets.
 
@@ -385,6 +418,9 @@ An aggregate cost assessment should be completed before provisioning production.
 - [x] Independent Telegram integrations.
 - [x] Development and testing functional validation.
 - [x] Production infrastructure configuration.
+- [x] Telegram voice response implementation.
+- [ ] Voice response deployment and functional validation in development.
+- [ ] Voice response promotion and validation in testing.
 - [ ] Dedicated least-privilege credentials for routine remote access.
 - [ ] Production security and infrastructure configuration review.
 - [ ] Production provisioning.

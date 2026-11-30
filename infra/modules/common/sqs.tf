@@ -18,7 +18,7 @@ resource "aws_sqs_queue" "telegram_outbound" {
   fifo_queue                  = true
   content_based_deduplication = false
 
-  visibility_timeout_seconds = 180
+  visibility_timeout_seconds = 720
   message_retention_seconds  = 345600
   sqs_managed_sse_enabled    = true
 

@@ -27,6 +27,8 @@ jobs:
       AWS_REGION: ${{ vars.AWS_REGION }}
       GEMINI_CHAT_MODELS: ${{ vars.GEMINI_CHAT_MODELS }}
       GEMINI_TRANSCRIPTION_MODELS: ${{ vars.GEMINI_TRANSCRIPTION_MODELS }}
+      GEMINI_TTS_MODELS: ${{ vars.GEMINI_TTS_MODELS }}
+      GEMINI_TTS_VOICE: ${{ vars.GEMINI_TTS_VOICE }}
       ECR_REPOSITORY: nasc/backend
 
     steps:
@@ -127,13 +129,15 @@ jobs:
           )
 
           printf -v DEPLOY_COMMAND \
-            'bash deploy.sh %q %q %q %q %q %q' \
+            'bash deploy.sh %q %q %q %q %q %q %q %q' \
             "$AWS_REGION" \
             "$BACKEND_IMAGE" \
             "$DB_HOST" \
             "$GEMINI_CHAT_MODELS" \
             "$GEMINI_TRANSCRIPTION_MODELS" \
-            "$ENVIRONMENT"
+            "$ENVIRONMENT" \
+            "$GEMINI_TTS_MODELS" \
+            "$GEMINI_TTS_VOICE"
 
           COMMAND+=$'\n'"$DEPLOY_COMMAND"
 
