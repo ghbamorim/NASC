@@ -33,7 +33,7 @@ class UserRepository(LoadFromPydantic):
         return result.scalar_one_or_none()
 
     async def update(self, user_id: UUID, data: UserUpdate | UserPatch) -> User:
-        exclude_unset = isinstance(data, UserPatch)
+        is_patch = isinstance(data, UserPatch)
 
         user = await self.get(user_id)
         if user is None:
@@ -42,7 +42,7 @@ class UserRepository(LoadFromPydantic):
         self.load_from_pydantic(
             user,
             data,
-            exclude_unset=exclude_unset,
+            exclude_unset=is_patch,
             exclude={"password"},
         )
 
