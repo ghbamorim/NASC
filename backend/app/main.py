@@ -10,6 +10,7 @@ from app.routers.auth import router as auth_router
 from app.routers.channel_messages import router as channel_messages_router
 from app.routers.channel_user import router as channel_user_router
 from app.routers.chat import router as chat_router
+from app.routers.child import router as child_router
 from app.routers.user import router as user_router
 
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -29,6 +30,7 @@ app.include_router(channel_user_router)
 app.include_router(chat_router)
 app.include_router(channel_messages_router)
 app.include_router(audio_router)
+app.include_router(child_router)
 
 
 @app.exception_handler(NotFoundError)

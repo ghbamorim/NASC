@@ -3,6 +3,8 @@ from app.models.channel_conversation import (
 )
 from app.models.channel_link_token import ChannelLinkToken as ChannelLinkToken
 from app.models.channel_user import ChannelUser as ChannelUser
+from app.models.child import Child as Child
+from app.models.child_user import ChildUser as ChildUser
 from app.models.conversation import Conversation as Conversation
 from app.models.message import Message as Message
 from app.models.user import User as User

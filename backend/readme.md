@@ -12,6 +12,66 @@ NASC is an AI-powered support assistant for parents and caregivers of autistic c
 - Docker and GitHub Actions
 - FFmpeg (audio conversion)
 
+## Child Registration
+
+Children are registered and managed exclusively by administrators through the FastAPI Swagger UI (`/docs`).
+
+### Child Data
+
+| Field        | Required | Description                                          |
+| ------------ | -------- | ---------------------------------------------------- |
+| `name`       | Yes      | Child's name, up to 255 characters                   |
+| `birth_date` | Yes      | Date of birth, which cannot be in the future         |
+| `nickname`   | No       | Nickname, up to 100 characters                       |
+| `sex`        | No       | `male` or `female`                                   |
+| `race_color` | No       | `white`, `black`, `brown`, `yellow`, or `indigenous` |
+
+Each child has a unique UUID and automatically managed creation and update timestamps.
+
+Names do not need to be unique. Age is calculated from the date of birth rather than stored in the database.
+
+Optional demographic information must be provided by caregivers and must not be inferred by the application.
+
+### Caregiver Associations
+
+Children and users have a many-to-many relationship:
+
+- A child can be associated with multiple caregivers.
+- A caregiver can be associated with multiple children.
+- Duplicate associations are prevented by database constraints.
+- Removing an association does not delete the child or the user.
+- Deleting a child or user automatically removes their associations.
+
+### Administrative Endpoints
+
+| Method | Endpoint                               | Description                    |
+| ------ | -------------------------------------- | ------------------------------ |
+| POST   | `/children`                            | Register a child               |
+| GET    | `/children`                            | List children                  |
+| GET    | `/children/{child_id}`                 | Retrieve a child               |
+| PUT    | `/children/{child_id}`                 | Update a child                 |
+| PATCH  | `/children/{child_id}`                 | Partially update a child       |
+| DELETE | `/children/{child_id}`                 | Delete a child                 |
+| PUT    | `/children/{child_id}/users/{user_id}` | Associate a caregiver          |
+| DELETE | `/children/{child_id}/users/{user_id}` | Remove a caregiver association |
+| GET    | `/children/{child_id}/users`           | List associated caregivers     |
+| GET    | `/users/{user_id}/children`            | List associated children       |
+
+All endpoints require administrator authentication.
+
+### Registration Workflow
+
+1. Access the Swagger UI of the corresponding environment.
+2. Authenticate as an administrator using `POST /auth`.
+3. Register a child using `POST /children`.
+4. Retrieve existing users using `GET /users`.
+5. Associate caregivers using `PUT /children/{child_id}/users/{user_id}`.
+6. Verify the associations using the corresponding GET endpoints.
+
+Child records and caregiver associations are stored independently in each environment's database.
+
+Child registration is currently administrative only. Child profiles, conversation context integration, and registration through Telegram are outside the scope of this implementation.
+
 ## Telegram Integration
 
 The Telegram integration supports:
@@ -47,18 +107,18 @@ Audio files are processed in memory without permanent audio storage. Transcripti
 
 The backend synthesizes speech using Google Gemini and converts WAV audio to OGG/Opus using FFmpeg. Audio is processed in memory; the conversation history and SQS response payloads remain textual.
 
-| Parameter | Default |
-| --- | --- |
-| Output format | OGG/Opus, mono, 32 kbps |
-| Maximum synthesis input | 4096 characters |
-| Maximum file size | 5 MiB |
-| Maximum duration | 300 seconds |
-| Synthesis timeout per model | 30 seconds |
-| Total synthesis timeout | 60 seconds |
-| Conversion timeout | 10 seconds |
-| Lambda Send API timeout | 80 seconds |
-| Lambda Send timeout | 120 seconds |
-| Outbound queue visibility timeout | 720 seconds |
+| Parameter                         | Default                 |
+| --------------------------------- | ----------------------- |
+| Output format                     | OGG/Opus, mono, 32 kbps |
+| Maximum synthesis input           | 4096 characters         |
+| Maximum file size                 | 5 MiB                   |
+| Maximum duration                  | 300 seconds             |
+| Synthesis timeout per model       | 30 seconds              |
+| Total synthesis timeout           | 60 seconds              |
+| Conversion timeout                | 10 seconds              |
+| Lambda Send API timeout           | 80 seconds              |
+| Lambda Send timeout               | 120 seconds             |
+| Outbound queue visibility timeout | 720 seconds             |
 
 The Lambda Send function calls the internal `POST /audio/synthesize` endpoint using the `X-Channel-API-Key` header. The request is JSON with a `text` field, and a successful response contains binary `audio/ogg`. Invalid input returns 422, invalid authentication returns 401, synthesis or conversion failures return 502, and processing timeouts return 504.
 
@@ -274,8 +334,8 @@ Each active environment has its own GitHub Environment and environment-specific 
 | `AWS_REGION`                  | AWS deployment region                      |
 | `GEMINI_CHAT_MODELS`          | Ordered list of chat models                |
 | `GEMINI_TRANSCRIPTION_MODELS` | Ordered list of transcription models       |
-| `GEMINI_TTS_MODELS` | Ordered list of speech synthesis models |
-| `GEMINI_TTS_VOICE` | Speech synthesis voice |
+| `GEMINI_TTS_MODELS`           | Ordered list of speech synthesis models    |
+| `GEMINI_TTS_VOICE`            | Speech synthesis voice                     |
 
 GitHub Actions authenticates with AWS through OIDC, without requiring permanent AWS access keys in GitHub Secrets.
 
@@ -421,6 +481,9 @@ An aggregate cost assessment should be completed before provisioning production.
 - [x] Telegram voice response implementation.
 - [ ] Voice response deployment and functional validation in development.
 - [ ] Voice response promotion and validation in testing.
+- [x] Administrative child registration and caregiver association implementation.
+- [ ] Child registration deployment and functional validation in development.
+- [ ] Child registration promotion and validation in testing.
 - [ ] Dedicated least-privilege credentials for routine remote access.
 - [ ] Production security and infrastructure configuration review.
 - [ ] Production provisioning.
