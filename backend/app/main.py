@@ -3,14 +3,17 @@ import logging
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.core.exceptions import NotFoundError
+from app.core.settings import BACKEND_DIR
 from app.routers.audio import router as audio_router
 from app.routers.auth import router as auth_router
 from app.routers.channel_messages import router as channel_messages_router
 from app.routers.channel_user import router as channel_user_router
 from app.routers.chat import router as chat_router
 from app.routers.child import router as child_router
+from app.routers.clinical_condition import router as clinical_condition_router
 from app.routers.user import router as user_router
 
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -31,6 +34,16 @@ app.include_router(chat_router)
 app.include_router(channel_messages_router)
 app.include_router(audio_router)
 app.include_router(child_router)
+app.include_router(clinical_condition_router)
+
+app.mount(
+    "/frontend",
+    StaticFiles(
+        directory=BACKEND_DIR / "frontend",
+        html=True,
+    ),
+    name="frontend",
+)
 
 
 @app.exception_handler(NotFoundError)

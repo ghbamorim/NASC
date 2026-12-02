@@ -70,7 +70,116 @@ All endpoints require administrator authentication.
 
 Child records and caregiver associations are stored independently in each environment's database.
 
-Child registration is currently administrative only. Child profiles, conversation context integration, and registration through Telegram are outside the scope of this implementation.
+Child registration remains administrative only. Clinical history management is available through conversational interactions with authorized caregivers.
+
+## Clinical History
+
+Authorized caregivers can consult, register, revise, and invalidate clinical diagnoses through natural conversations with the NASC assistant.
+
+### Clinical Condition Catalog
+
+The initial catalog contains:
+
+| Code     | Clinical condition                       |
+| -------- | ---------------------------------------- |
+| ASD      | Autism Spectrum Disorder                 |
+| ADHD     | Attention-Deficit/Hyperactivity Disorder |
+| EPILEPSY | Epilepsy                                 |
+| ID       | Intellectual Disability                  |
+
+Clinical conditions are managed exclusively by administrators. The AI assistant cannot create clinical conditions.
+
+| Method | Endpoint                              | Description          |
+| ------ | ------------------------------------- | -------------------- |
+| POST   | `/clinical-conditions`                | Register a condition |
+| GET    | `/clinical-conditions`                | List conditions      |
+| GET    | `/clinical-conditions/{condition_id}` | Retrieve a condition |
+
+### Clinical Records
+
+Each diagnosis contains:
+
+- Child and clinical condition.
+- Optional support level, applicable only to ASD.
+- Optional diagnosis date.
+- Information source.
+- Reporting caregiver.
+- Record status and revision history.
+
+Information sources:
+
+- `caregiver_report`: information reported by a caregiver.
+- `professional_assessment`: professional assessment reported by a caregiver, without independent verification.
+
+Record statuses:
+
+- `active`: current diagnosis record.
+- `superseded`: record replaced by a subsequent revision.
+- `discarded`: invalidated record preserved in the history.
+
+Only one active diagnosis per clinical condition and child is allowed.
+
+### Conversational Workflow
+
+1. The assistant identifies the child among the authenticated caregiver's associated children.
+2. The assistant consults the clinical condition catalog and existing diagnoses.
+3. The assistant creates a pending proposal for a requested modification.
+4. The backend presents the proposed clinical information.
+5. The caregiver explicitly confirms or rejects the proposal.
+
+Confirmation commands:
+
+- `Confirmar`: execute the pending proposal.
+- `Cancelar`: reject the pending proposal.
+
+Commands are case-insensitive. Other messages cancel the previous proposal and allow the assistant to process corrections or new requests.
+
+Pending proposals expire after 30 minutes.
+
+The backend validates caregiver authorization and clinical data before executing a proposal. Proposal consumption and clinical modification occur within the same transaction.
+
+### Clinical Guardrails
+
+A separate structured-output agent resolves the child reference, clinical intent, condition, and explicitly supplied clinical information. Backend validation restricts clinical operations to authorized children and catalog conditions.
+
+- Ordinary clinical requests require an explicit, unambiguous child name or nickname. The assistant does not select a child solely because only one is associated with the caregiver or because the child was mentioned earlier.
+- An explicit correction of a pending proposal may reuse its child reference, provided the caregiver remains authorized.
+- Clinical tools validate the requested operation and condition, preserve explicitly supplied information, and retain unchanged clinical fields during revisions.
+- Future diagnosis dates, incompatible support levels, unknown conditions, duplicate active diagnoses, and mismatched clinical operations are blocked.
+- Correcting a proposal cancels the previous proposal and creates a new one requiring confirmation. Rejected or expired proposals cannot be corrected or executed.
+- Clinical proposals and structured clinical query responses are rendered by the backend from validated data. Successful modification messages are returned only after execution of the corresponding operation.
+
+These controls reduce semantic errors but do not guarantee that AI-based extraction is always correct. The explicit confirmation commands remain Portuguese-only (`Confirmar` and `Cancelar`).
+
+### Authorization and Privacy
+
+- Only associated caregivers can access a child's structured clinical history.
+- Administrator privileges do not automatically grant clinical access.
+- The assistant cannot diagnose, prescribe, or infer support levels.
+- Removing a caregiver association revokes structured clinical access without deleting shared clinical records.
+- Deleting a child cascades to associated diagnoses and pending actions, preserving user accounts.
+- Clinical records preserve their revision history.
+- Clinical data is not used for collective knowledge or anonymized research within this implementation.
+
+Complete personal data erasure requires administrative evaluation, including conversation history, shared records, pending proposals, and backup retention. When deleting a user, associated children's records must be evaluated separately rather than automatically deleted.
+
+Automated comprehensive data erasure procedures are outside the current MVP scope. Conversation history may retain previously disclosed clinical information after a caregiver association is removed.
+
+## Web Chat Simulator
+
+FastAPI serves a built-in text-only chat simulator at `/frontend/`. It is included in the backend Docker image and is available wherever the backend is accessible, without a separate frontend service or enablement flag.
+
+| Environment | Simulator URL                   |
+| ----------- | ------------------------------- |
+| Local       | http://127.0.0.1:8000/frontend/ |
+| Development | http://localhost:8001/frontend/ |
+| Testing     | http://localhost:8002/frontend/ |
+
+Remote access uses the AWS Systems Manager port forwarding described below. The simulator uses the existing application authentication and `POST /chat` endpoint.
+
+It supports text conversations, starting or resuming a conversation by UUID, explicit confirmation and cancellation commands, and a debug panel displaying request and response data. Existing conversation history remains in the backend; only messages exchanged in the current interface are displayed. Voice messages and attachments are not supported by the simulator.
+
+The debug panel may contain sensitive clinical information. Use fictitious data for development and testing and avoid sharing identifiable debug output.
 
 ## Telegram Integration
 
@@ -135,6 +244,10 @@ Chat, transcription, and speech synthesis use independent, ordered lists of Gemi
 - `GEMINI_TTS_MODELS`
 
 The first model is the primary model. Subsequent models are fallback options.
+
+The clinical reference resolver and main chat agent use the chat model list. Chat and transcription handle model API failures, timeouts, unexpected model behavior, and exhausted model fallbacks. Chat returns a controlled textual response, preserving a known clinical block when applicable. Transcription failures are converted into audio processing errors and returned as text through the Telegram integration.
+
+Configured model availability, modality support, quotas, and data handling terms must be verified for each environment before use with real clinical data. Local chat fallback exhaustion has been exercised successfully; transcription failure handling still requires functional validation.
 
 Speech synthesis defaults to `gemini-3.8-flash-tts` with `gemini-3.8-flash-lite-tts` as fallback, using the `Charon` voice configured through `GEMINI_TTS_VOICE`.
 
@@ -484,6 +597,18 @@ An aggregate cost assessment should be completed before provisioning production.
 - [x] Administrative child registration and caregiver association implementation.
 - [ ] Child registration deployment and functional validation in development.
 - [ ] Child registration promotion and validation in testing.
+- [x] Clinical condition catalog implementation.
+- [x] Conversational clinical history implementation.
+- [x] Backend-controlled clinical proposal confirmation.
+- [x] Structured clinical reference resolution and clinical guardrails.
+- [x] Local clinical revalidation (tests 24–29) and eight regression scenarios.
+- [x] Local text-only web chat simulator and visual validation.
+- [x] Local chat fallback exhaustion handling validation.
+- [ ] Functional validation of transcription fallback exhaustion handling.
+- [ ] Local Docker build validation with the web chat simulator.
+- [ ] Clinical history deployment and functional validation in development.
+- [ ] Clinical history promotion and validation in testing.
+- [ ] Comprehensive administrative data erasure procedures.
 - [ ] Dedicated least-privilege credentials for routine remote access.
 - [ ] Production security and infrastructure configuration review.
 - [ ] Production provisioning.

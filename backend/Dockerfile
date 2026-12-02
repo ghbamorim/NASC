@@ -16,6 +16,7 @@ COPY app ./app
 COPY alembic.ini ./
 COPY migrations ./migrations
 COPY scripts ./scripts
+COPY frontend ./frontend
 
 ENV PATH="/app/.venv/bin:$PATH"
 ENV PYTHONUNBUFFERED=1
