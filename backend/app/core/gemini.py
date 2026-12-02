@@ -8,6 +8,8 @@ from pydantic_ai.providers.google import GoogleProvider
 
 from app.core.settings import settings
 
+NONE_TYPE = type(None)
+
 client = genai.Client(
     api_key=settings.gemini_api_key,
     http_options=HttpOptions(
@@ -18,11 +20,13 @@ client = genai.Client(
 provider = GoogleProvider(client=client)
 
 
-def create_gemini_agent(
+def create_gemini_agent[DepsT, OutputT](
     models: list[str],
     timeout: int,
     instructions: str,
-) -> Agent[None, str]:
+    deps_type: type[DepsT] = NONE_TYPE,
+    output_type: type[OutputT] = str,
+) -> Agent[DepsT, OutputT]:
     model, *fallback_models = [
         GoogleModel(model_name, provider=provider) for model_name in models
     ]
@@ -41,6 +45,8 @@ def create_gemini_agent(
 
     return Agent(
         model,
+        deps_type=deps_type,
+        output_type=output_type,
         model_settings={
             "request_timeout": timeout,
         },

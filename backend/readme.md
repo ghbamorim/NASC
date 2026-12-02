@@ -70,7 +70,87 @@ All endpoints require administrator authentication.
 
 Child records and caregiver associations are stored independently in each environment's database.
 
-Child registration is currently administrative only. Child profiles, conversation context integration, and registration through Telegram are outside the scope of this implementation.
+Child registration remains administrative only. Clinical history management is available through conversational interactions with authorized caregivers.
+
+## Clinical History
+
+Authorized caregivers can consult, register, revise, and invalidate clinical diagnoses through natural conversations with the NASC assistant.
+
+### Clinical Condition Catalog
+
+The initial catalog contains:
+
+| Code     | Clinical condition                       |
+| -------- | ---------------------------------------- |
+| ASD      | Autism Spectrum Disorder                 |
+| ADHD     | Attention-Deficit/Hyperactivity Disorder |
+| EPILEPSY | Epilepsy                                 |
+| ID       | Intellectual Disability                  |
+
+Clinical conditions are managed exclusively by administrators. The AI assistant cannot create clinical conditions.
+
+| Method | Endpoint                              | Description          |
+| ------ | ------------------------------------- | -------------------- |
+| POST   | `/clinical-conditions`                | Register a condition |
+| GET    | `/clinical-conditions`                | List conditions      |
+| GET    | `/clinical-conditions/{condition_id}` | Retrieve a condition |
+
+### Clinical Records
+
+Each diagnosis contains:
+
+- Child and clinical condition.
+- Optional support level, applicable only to ASD.
+- Optional diagnosis date.
+- Information source.
+- Reporting caregiver.
+- Record status and revision history.
+
+Information sources:
+
+- `caregiver_report`: information reported by a caregiver.
+- `professional_assessment`: professional assessment reported by a caregiver, without independent verification.
+
+Record statuses:
+
+- `active`: current diagnosis record.
+- `superseded`: record replaced by a subsequent revision.
+- `discarded`: invalidated record preserved in the history.
+
+Only one active diagnosis per clinical condition and child is allowed.
+
+### Conversational Workflow
+
+1. The assistant identifies the child among the authenticated caregiver's associated children.
+2. The assistant consults the clinical condition catalog and existing diagnoses.
+3. The assistant creates a pending proposal for a requested modification.
+4. The backend presents the proposed clinical information.
+5. The caregiver explicitly confirms or rejects the proposal.
+
+Confirmation commands:
+
+- `Confirmar`: execute the pending proposal.
+- `Cancelar`: reject the pending proposal.
+
+Commands are case-insensitive. Other messages cancel the previous proposal and allow the assistant to process corrections or new requests.
+
+Pending proposals expire after 30 minutes.
+
+The backend validates caregiver authorization and clinical data before executing a proposal. Proposal consumption and clinical modification occur within the same transaction.
+
+### Authorization and Privacy
+
+- Only associated caregivers can access a child's structured clinical history.
+- Administrator privileges do not automatically grant clinical access.
+- The assistant cannot diagnose, prescribe, or infer support levels.
+- Removing a caregiver association revokes structured clinical access without deleting shared clinical records.
+- Deleting a child cascades to associated diagnoses and pending actions, preserving user accounts.
+- Clinical records preserve their revision history.
+- Clinical data is not used for collective knowledge or anonymized research within this implementation.
+
+Complete personal data erasure requires administrative evaluation, including conversation history, shared records, pending proposals, and backup retention. When deleting a user, associated children's records must be evaluated separately rather than automatically deleted.
+
+Automated comprehensive data erasure procedures are outside the current MVP scope. Conversation history may retain previously disclosed clinical information after a caregiver association is removed.
 
 ## Telegram Integration
 
@@ -484,6 +564,12 @@ An aggregate cost assessment should be completed before provisioning production.
 - [x] Administrative child registration and caregiver association implementation.
 - [ ] Child registration deployment and functional validation in development.
 - [ ] Child registration promotion and validation in testing.
+- [x] Clinical condition catalog implementation.
+- [x] Conversational clinical history implementation.
+- [x] Backend-controlled clinical proposal confirmation.
+- [ ] Clinical history deployment and functional validation in development.
+- [ ] Clinical history promotion and validation in testing.
+- [ ] Comprehensive administrative data erasure procedures.
 - [ ] Dedicated least-privilege credentials for routine remote access.
 - [ ] Production security and infrastructure configuration review.
 - [ ] Production provisioning.
