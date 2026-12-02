@@ -3,7 +3,11 @@ import logging
 from datetime import UTC, datetime
 from uuid import UUID
 
-from pydantic_ai.exceptions import ModelAPIError, UnexpectedModelBehavior
+from pydantic_ai.exceptions import (
+    FallbackExceptionGroup,
+    ModelAPIError,
+    UnexpectedModelBehavior,
+)
 from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
@@ -166,7 +170,7 @@ class ChatService:
     ) -> str | None:
         information = deps.clinical_information
 
-        if information.intent != ClinicalIntent.REVISE:
+        if information.intent != ClinicalIntent.CORRECT_PROPOSAL:
             return None
 
         if previous_action.child_id not in deps.allowed_child_ids:
@@ -287,6 +291,13 @@ class ChatService:
                         clinical_blocks=set(resolution.clinical_blocks),
                     )
 
+                    if (
+                        deps.clinical_information.intent
+                        == ClinicalIntent.CORRECT_PROPOSAL
+                        and previous_action is None
+                    ):
+                        return "Não há nenhuma proposta disponível para correção."
+
                     if deps.has_clinical_blocks():
                         if ClinicalBlockReason.CHILD_UNRESOLVED in deps.clinical_blocks:
                             children = await self.child_diagnosis_service.get_children(
@@ -309,14 +320,23 @@ class ChatService:
                             render_clinical_blocks(deps),
                         )
 
-                    if previous_action is not None:
-                        corrected_response = await self._correct_pending_proposal(
-                            deps,
-                            previous_action,
-                        )
+                    if (
+                        deps.clinical_information.intent
+                        == ClinicalIntent.CORRECT_PROPOSAL
+                    ):
+                        if previous_action is not None:
+                            corrected_response = await self._correct_pending_proposal(
+                                deps,
+                                previous_action,
+                            )
 
-                        if corrected_response is not None:
-                            return corrected_response
+                            if corrected_response is not None:
+                                return corrected_response
+
+                        return (
+                            "Não foi possível corrigir a proposta com segurança. "
+                            "Solicite uma nova proposta com os dados corretos."
+                        )
 
                     result = await nasc_agent.run(
                         message,
@@ -377,6 +397,17 @@ class ChatService:
             return (
                 "Não consegui gerar uma resposta confiável "
                 "para sua solicitação. Por favor, tente novamente."
+            )
+
+        except FallbackExceptionGroup:
+            logger.warning("AGENT_MODEL_FALLBACK_EXHAUSTED")
+
+            if deps is not None and deps.has_clinical_blocks():
+                return render_clinical_blocks(deps)
+
+            return (
+                "Não consegui processar sua solicitação no momento. "
+                "Por favor, tente novamente."
             )
 
         except ModelAPIError:

@@ -138,6 +138,19 @@ Pending proposals expire after 30 minutes.
 
 The backend validates caregiver authorization and clinical data before executing a proposal. Proposal consumption and clinical modification occur within the same transaction.
 
+### Clinical Guardrails
+
+A separate structured-output agent resolves the child reference, clinical intent, condition, and explicitly supplied clinical information. Backend validation restricts clinical operations to authorized children and catalog conditions.
+
+- Ordinary clinical requests require an explicit, unambiguous child name or nickname. The assistant does not select a child solely because only one is associated with the caregiver or because the child was mentioned earlier.
+- An explicit correction of a pending proposal may reuse its child reference, provided the caregiver remains authorized.
+- Clinical tools validate the requested operation and condition, preserve explicitly supplied information, and retain unchanged clinical fields during revisions.
+- Future diagnosis dates, incompatible support levels, unknown conditions, duplicate active diagnoses, and mismatched clinical operations are blocked.
+- Correcting a proposal cancels the previous proposal and creates a new one requiring confirmation. Rejected or expired proposals cannot be corrected or executed.
+- Clinical proposals and structured clinical query responses are rendered by the backend from validated data. Successful modification messages are returned only after execution of the corresponding operation.
+
+These controls reduce semantic errors but do not guarantee that AI-based extraction is always correct. The explicit confirmation commands remain Portuguese-only (`Confirmar` and `Cancelar`).
+
 ### Authorization and Privacy
 
 - Only associated caregivers can access a child's structured clinical history.
@@ -151,6 +164,22 @@ The backend validates caregiver authorization and clinical data before executing
 Complete personal data erasure requires administrative evaluation, including conversation history, shared records, pending proposals, and backup retention. When deleting a user, associated children's records must be evaluated separately rather than automatically deleted.
 
 Automated comprehensive data erasure procedures are outside the current MVP scope. Conversation history may retain previously disclosed clinical information after a caregiver association is removed.
+
+## Web Chat Simulator
+
+FastAPI serves a built-in text-only chat simulator at `/frontend/`. It is included in the backend Docker image and is available wherever the backend is accessible, without a separate frontend service or enablement flag.
+
+| Environment | Simulator URL                   |
+| ----------- | ------------------------------- |
+| Local       | http://127.0.0.1:8000/frontend/ |
+| Development | http://localhost:8001/frontend/ |
+| Testing     | http://localhost:8002/frontend/ |
+
+Remote access uses the AWS Systems Manager port forwarding described below. The simulator uses the existing application authentication and `POST /chat` endpoint.
+
+It supports text conversations, starting or resuming a conversation by UUID, explicit confirmation and cancellation commands, and a debug panel displaying request and response data. Existing conversation history remains in the backend; only messages exchanged in the current interface are displayed. Voice messages and attachments are not supported by the simulator.
+
+The debug panel may contain sensitive clinical information. Use fictitious data for development and testing and avoid sharing identifiable debug output.
 
 ## Telegram Integration
 
@@ -215,6 +244,10 @@ Chat, transcription, and speech synthesis use independent, ordered lists of Gemi
 - `GEMINI_TTS_MODELS`
 
 The first model is the primary model. Subsequent models are fallback options.
+
+The clinical reference resolver and main chat agent use the chat model list. Chat and transcription handle model API failures, timeouts, unexpected model behavior, and exhausted model fallbacks. Chat returns a controlled textual response, preserving a known clinical block when applicable. Transcription failures are converted into audio processing errors and returned as text through the Telegram integration.
+
+Configured model availability, modality support, quotas, and data handling terms must be verified for each environment before use with real clinical data. Local chat fallback exhaustion has been exercised successfully; transcription failure handling still requires functional validation.
 
 Speech synthesis defaults to `gemini-3.8-flash-tts` with `gemini-3.8-flash-lite-tts` as fallback, using the `Charon` voice configured through `GEMINI_TTS_VOICE`.
 
@@ -567,6 +600,12 @@ An aggregate cost assessment should be completed before provisioning production.
 - [x] Clinical condition catalog implementation.
 - [x] Conversational clinical history implementation.
 - [x] Backend-controlled clinical proposal confirmation.
+- [x] Structured clinical reference resolution and clinical guardrails.
+- [x] Local clinical revalidation (tests 24–29) and eight regression scenarios.
+- [x] Local text-only web chat simulator and visual validation.
+- [x] Local chat fallback exhaustion handling validation.
+- [ ] Functional validation of transcription fallback exhaustion handling.
+- [ ] Local Docker build validation with the web chat simulator.
 - [ ] Clinical history deployment and functional validation in development.
 - [ ] Clinical history promotion and validation in testing.
 - [ ] Comprehensive administrative data erasure procedures.

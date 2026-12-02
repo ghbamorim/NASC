@@ -143,14 +143,17 @@ class ChildResolutionService:
                 if resolution.reference is not None:
                     return frozenset()
 
-                if previous_child_id is not None:
-                    if any(child.id == previous_child_id for child in children):
-                        return frozenset({previous_child_id})
-
+                if (
+                    resolution.clinical_information.intent
+                    != ClinicalIntent.CORRECT_PROPOSAL
+                ):
                     return frozenset()
 
-                if len(children) == 1:
-                    return frozenset({children[0].id})
+                if previous_child_id is None:
+                    return frozenset()
+
+                if any(child.id == previous_child_id for child in children):
+                    return frozenset({previous_child_id})
 
                 return frozenset()
 
@@ -239,7 +242,11 @@ class ChildResolutionService:
 
                     if (
                         information.intent
-                        in {ClinicalIntent.CREATE, ClinicalIntent.REVISE}
+                        in {
+                            ClinicalIntent.CREATE,
+                            ClinicalIntent.REVISE,
+                            ClinicalIntent.CORRECT_PROPOSAL,
+                        }
                         and information.support_level is not None
                         and condition.code != "ASD"
                     ):
@@ -248,7 +255,12 @@ class ChildResolutionService:
                         )
 
             if (
-                information.intent in {ClinicalIntent.CREATE, ClinicalIntent.REVISE}
+                information.intent
+                in {
+                    ClinicalIntent.CREATE,
+                    ClinicalIntent.REVISE,
+                    ClinicalIntent.CORRECT_PROPOSAL,
+                }
                 and information.diagnosed_at is not None
                 and information.diagnosed_at > date.today()
             ):

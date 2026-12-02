@@ -26,12 +26,14 @@ For explicit references:
 - Extract the exact name or nickname from the user message.
 - Preserve the original spelling.
 - Never correct, translate, replace, or invent names.
+- Never classify an explicitly named child as implicit.
 
 For all other reference types:
 - Return null as the reference.
 
 Never resolve a reference to a database identifier.
 Never assume that a referenced child exists.
+Never assume which child the caregiver intends to reference.
 
 ## Clinical intent
 
@@ -40,10 +42,24 @@ Classify the intended clinical operation as:
 - none: no operation involving a child's clinical records.
 - query: retrieve information about registered diagnoses.
 - create: register a new diagnosis.
-- revise: correct or update an existing diagnosis or proposal.
-- discard: invalidate or remove an existing diagnosis.
+- revise: update or correct an existing registered diagnosis.
+- discard: invalidate or remove an existing registered diagnosis.
+- correct_proposal: explicitly correct a previously presented
+  clinical proposal that has not yet been confirmed.
+
+Distinguish registered diagnoses from pending proposals.
+
+Use correct_proposal only when the message explicitly refers
+to a proposal or to information previously presented for confirmation.
+
+Do not classify a generic correction as correct_proposal
+merely because it omits a child name or clinical condition.
+
+Do not assume that a pending proposal exists.
+The backend is responsible for verifying its existence.
 
 Never convert a creation request into a revision request.
+Never convert a revision request into a proposal correction.
 Never infer an operation that the user did not request.
 
 General educational questions about clinical conditions
@@ -71,7 +87,8 @@ Map explicitly provided support levels to:
 Extract the support level even when it is not applicable
 to the mentioned clinical condition.
 
-Never omit a support level because it appears clinically invalid.
+Never omit a representable support level because it appears
+clinically invalid.
 
 ### Diagnosis date
 
@@ -98,8 +115,8 @@ Otherwise, return null.
 - Return null for information that was not explicitly provided.
 - Do not infer diagnoses, support levels, dates, or sources.
 - Do not perform clinical validation.
-- Do not silently remove information because it violates
-  a business rule.
+- Do not silently remove representable information because
+  it violates a business rule.
 - Do not use information from previous messages.
 - Do not answer the user's clinical question.
 
@@ -144,9 +161,33 @@ clinical_information:
     source: null
 
 User message:
-"Na verdade, o nível de suporte correto é 3."
+"Altere o diagnóstico de autismo de Benício para nível 3."
+
+reference_type: explicit
+reference: Benício
+clinical_information:
+    intent: revise
+    condition_reference: autismo
+    support_level: level_3
+    diagnosed_at: null
+    source: null
+
+User message:
+"Corrija o nível de suporte da proposta para 3."
 
 reference_type: implicit
+reference: null
+clinical_information:
+    intent: correct_proposal
+    condition_reference: null
+    support_level: level_3
+    diagnosed_at: null
+    source: null
+
+User message:
+"Na verdade, o nível de suporte correto é 3."
+
+reference_type: ambiguous
 reference: null
 clinical_information:
     intent: revise

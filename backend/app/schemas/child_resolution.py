@@ -19,6 +19,7 @@ class ClinicalIntent(StrEnum):
     CREATE = "create"
     REVISE = "revise"
     DISCARD = "discard"
+    CORRECT_PROPOSAL = "correct_proposal"
 
 
 class ClinicalInformation(BaseModel):

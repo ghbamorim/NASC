@@ -67,6 +67,7 @@ def validate_clinical_intent(
 def validate_clinical_information(
     deps: NascDependencies,
     data: BaseChildDiagnosis,
+    previous: ChildDiagnosisResponse | None = None,
 ) -> None:
     validate_clinical_blocks(deps)
 
@@ -80,9 +81,13 @@ def validate_clinical_information(
 
     for field_name in fields:
         expected = getattr(information, field_name)
+
+        if expected is None and previous is not None:
+            expected = getattr(previous, field_name)
+
         received = getattr(data, field_name)
 
-        if expected is not None and received != expected:
+        if received != expected:
             logger.warning(
                 "CLINICAL_INFORMATION_MISMATCH field=%s",
                 field_name,
@@ -132,7 +137,7 @@ def validate_expected_condition(
 ) -> None:
     validate_clinical_blocks(deps)
 
-    if deps.condition_id is not None and deps.condition_id != condition_id:
+    if deps.condition_id != condition_id:
         raise handle_clinical_block(
             deps,
             ClinicalBlockError(
@@ -298,8 +303,9 @@ async def propose_diagnosis(
     from list_clinical_conditions during the current run.
 
     The proposal requires explicit confirmation before execution.
-    Never infer a diagnosis or support level.
+    Never infer a diagnosis, support level, diagnosis date, or source.
     Preserve explicitly provided clinical information.
+    Request clarification when required information is missing.
     """
     logger.info("TOOL_CALL propose_diagnosis")
 
@@ -363,6 +369,7 @@ async def propose_diagnosis_revision(
     during the current run.
 
     Preserve existing information unless the caregiver requests a change.
+    Never infer new clinical information.
     The proposal requires explicit confirmation.
     """
     logger.info("TOOL_CALL propose_diagnosis_revision")
@@ -372,7 +379,7 @@ async def propose_diagnosis_revision(
         ClinicalIntent.REVISE,
     )
 
-    validate_diagnosis_reference(
+    previous = validate_diagnosis_reference(
         ctx.deps,
         diagnosis_id,
     )
@@ -380,6 +387,7 @@ async def propose_diagnosis_revision(
     validate_clinical_information(
         ctx.deps,
         data,
+        previous=previous,
     )
 
     try:
