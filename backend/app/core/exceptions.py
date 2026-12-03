@@ -6,3 +6,7 @@ class NotFoundError(Exception):
 
 class AudioProcessingError(Exception):
     pass
+
+
+class ConflictError(Exception):
+    pass
