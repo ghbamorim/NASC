@@ -1,6 +1,8 @@
 import asyncio
+import logging
 from uuid import UUID
 
+from pydantic_ai.exceptions import UnexpectedModelBehavior
 from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
@@ -10,9 +12,13 @@ from pydantic_ai.messages import (
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agents.dependencies import AgentDependencies
 from app.agents.nasc import nasc_agent
 from app.core.settings import settings
 from app.repositories.conversation import ConversationRepository
+from app.schemas.agent_response import AgentResponse, AgentResponseType
+
+logger = logging.getLogger(__name__)
 
 
 class ChatService:
@@ -30,10 +36,20 @@ class ChatService:
         user_id: UUID,
         external_message_id: str,
     ) -> str | None:
-        return await self.repository.get_existing_response(
+        response = await self.repository.get_existing_response(
             conversation_id=conversation_id,
             user_id=user_id,
             external_message_id=external_message_id,
+        )
+
+        if response is None:
+            return None
+
+        logger.info("CACHED_RESPONSE_SUPPRESSED")
+
+        return (
+            "Esta mensagem já foi processada. "
+            "Envie uma nova mensagem para obter uma resposta atualizada."
         )
 
     async def chat(
@@ -74,14 +90,44 @@ class ChatService:
                         ModelRequest(parts=[UserPromptPart(content=item.content)])
                     )
                 elif item.role == "assistant":
-                    history.append(
-                        ModelResponse(parts=[TextPart(content=item.content)])
+                    content = (
+                        item.content
+                        if item.response_type == AgentResponseType.GENERAL
+                        else (
+                            "Previous response omitted. "
+                            "Retrieve current authorized data when needed."
+                        )
                     )
 
-        async with asyncio.timeout(settings.gemini_chat_timeout_seconds):
-            result = await nasc_agent.run(
-                message,
-                message_history=history,
+                    history.append(ModelResponse(parts=[TextPart(content=content)]))
+
+        deps = AgentDependencies(
+            db=self.db,
+            user_id=user_id,
+        )
+
+        try:
+            async with asyncio.timeout(settings.gemini_chat_timeout_seconds):
+                result = await nasc_agent.run(
+                    message,
+                    message_history=history,
+                    deps=deps,
+                )
+
+            response = result.output
+
+        except UnexpectedModelBehavior as exc:
+            logger.warning(
+                "AGENT_UNEXPECTED_BEHAVIOR error_type=%s",
+                type(exc).__name__,
+            )
+
+            response = AgentResponse(
+                type=AgentResponseType.GENERAL,
+                message=(
+                    "Não consegui gerar uma resposta confiável "
+                    "neste momento. Por favor, tente novamente."
+                ),
             )
 
         await self.repository.add_message(
@@ -96,7 +142,8 @@ class ChatService:
             conversation_id=conversation.id,
             user_id=user_id,
             role="assistant",
-            content=result.output,
+            content=response.message,
+            response_type=response.type.value,
         )
 
-        return conversation.id, result.output
+        return conversation.id, response.message

@@ -15,6 +15,7 @@ from app.routers.chat import router as chat_router
 from app.routers.child import router as child_router
 from app.routers.user import router as user_router
 
+logging.basicConfig(level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
 
