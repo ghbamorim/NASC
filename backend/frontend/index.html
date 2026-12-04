@@ -431,6 +431,26 @@
           <button id="logout" class="secondary">Sair</button>
         </header>
 
+        <nav class="header" aria-label="Canal">
+          <button id="webTab" type="button">Chat Web</button>
+          <button id="telegramTab" type="button" class="secondary">Telegram</button>
+        </nav>
+        <section id="telegramConfig" class="composer" hidden>
+          <button id="toggleTelegramConfig" type="button" class="secondary" aria-expanded="true" aria-controls="telegramFields">Ocultar configurações</button>
+          <div id="telegramFields" style="margin-top:8px">
+          <div class="quick-actions" style="flex-wrap:wrap">
+            <input id="channelKey" type="password" autocomplete="off" placeholder="X-Channel-API-Key" />
+            <input id="externalUser" value="900000001" aria-label="External user ID" />
+            <input id="externalChat" value="900000001" aria-label="External chat ID" />
+            <input id="externalMessage" placeholder="External message ID (automatico se vazio)" />
+          </div>
+          </div>
+          <div class="quick-actions" style="margin-top:8px;flex-wrap:wrap">
+            <button id="resend" type="button" disabled>Reenviar ultimo payload</button>
+            <button id="parallel" type="button">Enviar duas vezes simultaneamente</button>
+          </div>
+          <p class="subtitle">Use /start TOKEN para vincular. A conversa Telegram e definida pelo backend.</p>
+        </section>
         <div id="messages" class="messages" aria-live="polite"></div>
 
         <div id="typing" class="typing" hidden>NASC está processando...</div>
@@ -517,8 +537,44 @@
 
       let conversationId = null;
       let busy = false;
+      let mode = "web";
+      let lastPayload = null;
+      const sessions = {};
+      const debugIds = ["httpStatus", "duration", "requestBody", "responseBody"];
 
-      async function api(path, method, body) {
+      function switchMode(next) {
+        if (busy || next === mode) return;
+        sessions[mode] = { id: conversationId, nodes: [...$("messages").childNodes],
+          draft: $("messageInput").value, debug: debugIds.map(id => $(id).textContent) };
+        mode = next;
+        const telegram = mode === "telegram";
+        $("telegramConfig").hidden = !telegram;
+        $("newChat").hidden = telegram;
+        $("resumeId").disabled = telegram;
+        $("resumeChat").disabled = telegram;
+        $("endpoint").textContent = telegram ? "POST /channel-messages" : "POST /chat";
+        $("webTab").classList.toggle("secondary", telegram);
+        $("telegramTab").classList.toggle("secondary", !telegram);
+        const saved = sessions[mode];
+        setConversation(saved?.id ?? null);
+        $("messages").replaceChildren(...(saved?.nodes ?? []));
+        $("messageInput").value = saved?.draft ?? "";
+        clearDebug();
+        if (saved) debugIds.forEach((id,i) => $(id).textContent = saved.debug[i]);
+        else addNotice(telegram ? "Telegram simulado" : "Nova conversa");
+        $("resend").disabled = !lastPayload;
+        scrollToBottom();
+      }
+      $("toggleTelegramConfig").onclick = () => {
+        const fields = $("telegramFields");
+        fields.hidden = !fields.hidden;
+        $("toggleTelegramConfig").textContent = fields.hidden ? "Mostrar configurações" : "Ocultar configurações";
+        $("toggleTelegramConfig").setAttribute("aria-expanded", String(!fields.hidden));
+      };
+      $("webTab").onclick = () => switchMode("web");
+      $("telegramTab").onclick = () => switchMode("telegram");
+
+      async function api(path, method, body, headers = {}) {
         const options = {
           method,
           credentials: "same-origin",
@@ -528,6 +584,7 @@
         if (body !== undefined) {
           options.headers = {
             "Content-Type": "application/json",
+            ...headers,
           };
 
           options.body = JSON.stringify(body);
@@ -715,17 +772,28 @@
           "cancelAction",
           "newChat",
           "resumeChat",
-          "logout",
+          "logout", "webTab", "telegramTab", "parallel",
+          "channelKey", "externalUser", "externalChat", "externalMessage",
         ]) {
           $(id).disabled = value;
         }
 
+        $("resend").disabled = value || !lastPayload;
+        $("resumeChat").disabled = value || mode === "telegram";
         $("typing").hidden = !value;
 
         scrollToBottom();
       }
 
       function showLogin(message = "") {
+        busy = false;
+        switchMode("web");
+        delete sessions.web;
+        delete sessions.telegram;
+        lastPayload = null;
+        $("channelKey").value = "";
+        $("externalMessage").value = "";
+        $("resend").disabled = true;
         resetChat();
 
         $("application").hidden = true;
@@ -776,12 +844,69 @@
         }
       });
 
+      function telegramPayload(text) {
+        return {
+          channel: "telegram",
+          external_user_id: $("externalUser").value.trim(),
+          external_chat_id: $("externalChat").value.trim(),
+          external_message_id: $("externalMessage").value.trim() || (globalThis.crypto?.randomUUID?.() ?? String(Date.now()) + "-" + Math.random().toString(36).slice(2)),
+          message_date: Math.floor(Date.now() / 1000),
+          message_type: "text",
+          message: text,
+        };
+      }
+
+      async function sendTelegram(text, count = 1, replay = false) {
+        if (busy) return;
+        const body = replay ? lastPayload : telegramPayload(text.trim());
+        const key = $("channelKey").value.trim();
+        if (!body?.message || !body.external_user_id || !body.external_chat_id || !key) {
+          addNotice("Informe a chave, os IDs e a mensagem.");
+          return;
+        }
+        lastPayload = body;
+        $("messageInput").value = "";
+        $("requestBody").textContent = JSON.stringify(body, null, 2);
+        $("responseBody").textContent = "Aguardando...";
+        $("httpStatus").textContent = "...";
+        addMessage("user", body.message + (count === 2 ? " [2 envios]" : replay ? " [reenvio]" : ""));
+        setBusy(true);
+        const started = performance.now();
+        try {
+          const results = await Promise.allSettled(Array.from({length: count}, () =>
+            api("/channel-messages", "POST", body, {"X-Channel-API-Key": key})));
+          $("responseBody").textContent = JSON.stringify(results.map(r =>
+            r.status === "fulfilled" ? r.value : {error: String(r.reason)}), null, 2);
+          $("httpStatus").textContent = results.map(r => r.status === "fulfilled" ? r.value.status : "Erro").join(" / ");
+          for (const r of results) {
+            if (r.status !== "fulfilled") {
+              addMessage("assistant", String(r.reason), true);
+              continue;
+            }
+            const result = r.value;
+            if (!result.ok || typeof result.data?.response !== "string") {
+              addMessage("assistant", "HTTP " + result.status + ": " + describeError(result.data), true);
+              continue;
+            }
+            setConversation(result.data.conversation_id ?? null);
+            addMessage("assistant", result.data.response);
+          }
+        } finally {
+          $("duration").textContent = ((performance.now() - started) / 1000).toFixed(2) + "s";
+          setBusy(false);
+        }
+      }
+      $("resend").onclick = () => sendTelegram("", 1, true);
+      $("parallel").onclick = () => sendTelegram($("messageInput").value, 2);
+
       async function sendMessage(message) {
         const text = message.trim();
 
         if (!text || busy) {
           return;
         }
+
+        if (mode === "telegram") return sendTelegram(text);
 
         const body = {
           message: text,

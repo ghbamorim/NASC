@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.core.exceptions import ConflictError, NotFoundError
-from app.core.settings import BACKEND_DIR
+from app.core.settings import BACKEND_DIR, settings
 from app.routers.audio import router as audio_router
 from app.routers.auth import router as auth_router
 from app.routers.channel_messages import router as channel_messages_router
@@ -16,6 +16,7 @@ from app.routers.child import router as child_router
 from app.routers.user import router as user_router
 
 logging.basicConfig(level=logging.INFO)
+logging.getLogger("app.pipeline").setLevel(settings.pipeline_log_level)
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
 
