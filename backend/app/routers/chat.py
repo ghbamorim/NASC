@@ -26,10 +26,10 @@ async def chat(
     db: DbSession,
     user: CurrentUser,
 ) -> ChatResponse:
-    service = ChatService(db)
+    chat_service = ChatService(db)
 
     try:
-        conversation_id, response = await service.chat(
+        conversation_id, response = await chat_service.chat(
             user_id=user.id,
             message=request.message,
             conversation_id=request.conversation_id,

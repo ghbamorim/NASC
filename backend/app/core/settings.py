@@ -9,6 +9,8 @@ BACKEND_DIR = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
+    pipeline_log_level: Literal["INFO", "DEBUG"] = "INFO"
+
     database_url: str
     database_pool_pre_ping: bool = False
     database_echo: bool = False

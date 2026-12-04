@@ -33,6 +33,10 @@ class Message(Base):
     )
     role: Mapped[MessageRole] = mapped_column(String(20))
     content: Mapped[str] = mapped_column(Text)
+    response_type: Mapped[str | None] = mapped_column(
+        String(50),
+        nullable=True,
+    )
     conversation: Mapped["Conversation"] = relationship(
         back_populates="messages",
         lazy="raise",
