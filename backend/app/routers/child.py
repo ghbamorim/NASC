@@ -25,6 +25,14 @@ async def get_children(db: DbSession, _: CurrentAdminUser) -> list[ChildResponse
     return [ChildResponse.model_validate(child) for child in children]
 
 
+@router.get("/users/{user_id}", response_model=list[ChildResponse])
+async def get_children_by_user(
+    user_id: UUID, db: DbSession, _: CurrentAdminUser
+) -> list[ChildResponse]:
+    children = await ChildService(db).get_children_by_user(user_id)
+    return [ChildResponse.model_validate(child) for child in children]
+
+
 @router.get("/{child_id}", response_model=ChildResponse)
 async def get_child(
     child_id: UUID, db: DbSession, _: CurrentAdminUser

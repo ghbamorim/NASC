@@ -40,6 +40,7 @@ class ConversationRepository:
         role: MessageRole,
         content: str,
         external_message_id: str | None = None,
+        response_type: str | None = None,
     ) -> Message:
         stmt = (
             select(Conversation)
@@ -71,6 +72,7 @@ class ConversationRepository:
             content=content,
             sequence=next_sequence,
             external_message_id=external_message_id,
+            response_type=response_type,
         )
         self.db.add(message)
         await self.db.flush()
@@ -81,7 +83,7 @@ class ConversationRepository:
         conversation_id: UUID,
         user_id: UUID,
         external_message_id: str,
-    ) -> str | None:
+    ) -> Message | None:
         statement = (
             select(Message)
             .join(Conversation, Conversation.id == Message.conversation_id)
@@ -99,7 +101,7 @@ class ConversationRepository:
             return None
 
         statement = (
-            select(Message.content)
+            select(Message)
             .join(Conversation, Conversation.id == Message.conversation_id)
             .where(
                 Message.conversation_id == conversation_id,

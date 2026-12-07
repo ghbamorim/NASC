@@ -6,11 +6,8 @@
       "packageManager": "ms-python.python:uv"
     }
   ],
-  "python.analysis.exclude": [
-    "**/.venv/**",
-    "**/.terraform/**",
-    "**/__pycache__/**",
-    "**/node_modules/**",
-    "**/.git/**"
-  ]
+  "editor.gotoLocation.multipleDefinitions": "goto",
+  "editor.gotoLocation.multipleImplementations": "goto",
+  "editor.gotoLocation.multipleDeclarations": "goto",
+  "editor.definitionLinkOpensInPeek": false
 }

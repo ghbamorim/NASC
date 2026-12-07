@@ -23,9 +23,9 @@ async def process_channel_message(
     db: DbSession,
     data: ChannelMessageRequest,
 ) -> ChannelMessageResponse:
-    service = ChannelMessageService(db)
+    channel_message_service = ChannelMessageService(db)
     async with asyncio.timeout(settings.channel_message_timeout_seconds):
-        return await service.process(
+        return await channel_message_service.process(
             channel=data.channel,
             external_user_id=data.external_user_id,
             external_chat_id=data.external_chat_id,
