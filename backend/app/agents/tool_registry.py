@@ -16,5 +16,6 @@ TOOLS: dict[AgentTool, Callable[..., Awaitable[object]]] = {
 }
 
 
-def tool_catalog() -> str:
-    return "\n\n".join(f"{name}:\n{getdoc(tool)}" for name, tool in TOOLS.items())
+def tool_catalog(tools: list[AgentTool] | None = None) -> str:
+    selected = TOOLS if tools is None else tools
+    return "\n\n".join(f"{name}:\n{getdoc(TOOLS[name])}" for name in selected)
