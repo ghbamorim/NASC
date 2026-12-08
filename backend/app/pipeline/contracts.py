@@ -1,49 +1,45 @@
+"""Generic stage contracts. Capabilities extend the interpretation and the draft with
+their own fields for each turn; the core only knows reasoning, intent and message."""
+
 from enum import StrEnum
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, create_model, model_validator
 
-
-class Intent(StrEnum):
-    CAREGIVER_SUPPORT = "caregiver_support"
-    CHILDREN_INFO = "children_info"
-    OUT_OF_SCOPE = "out_of_scope"
-
-
-class ChildReference(StrEnum):
-    NONE = "none"
-    IDENTIFIED = "identified"
-    ALL = "all"
-    AMBIGUOUS = "ambiguous"
-    NOT_REGISTERED = "not_registered"
+CORE_INTENTS = ("caregiver_support", "out_of_scope")
 
 
 class Interpretation(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     reasoning: str = Field(min_length=1)
-    intent: Intent
-    child_reference: ChildReference
-    child_refs: list[str] = Field(default_factory=list)
-
-
-def interpretation_type(refs: list[str]) -> type[Interpretation]:
-    """Restrict child_refs to the refs registered in this turn."""
-    if not refs:
-        return Interpretation
-    ref_type = Literal[tuple(refs)]  # type: ignore[valid-type]
-    return create_model(
-        "Interpretation",
-        __base__=Interpretation,
-        child_refs=(list[ref_type], Field(default_factory=list)),  # type: ignore[valid-type]
-    )
+    intent: str
 
 
 class DraftResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     message: str = Field(min_length=1)
-    mentioned_child_refs: list[str] = Field(default_factory=list)
+
+
+def interpretation_type(
+    intents: list[str], fields: dict[str, Any]
+) -> type[Interpretation]:
+    """Interpretation for one turn: allowed intents plus capability fields."""
+    intent_type: Any = Literal[tuple(intents)]  # type: ignore[valid-type]
+    return create_model(
+        "Interpretation",
+        __base__=Interpretation,
+        intent=(intent_type, ...),
+        **fields,
+    )
+
+
+def draft_type(fields: dict[str, Any]) -> type[DraftResponse]:
+    """Draft for one turn: the message plus capability fields."""
+    if not fields:
+        return DraftResponse
+    return create_model("DraftResponse", __base__=DraftResponse, **fields)
 
 
 class ReviewDecision(StrEnum):

@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 from uuid import UUID, uuid4
 
 from sqlalchemy import JSON, ForeignKey, Integer, String, Text, UniqueConstraint
@@ -45,8 +45,8 @@ class Message(Base):
         String(255),
         nullable=True,
     )
-    presented_child_ids: Mapped[list[str] | None] = mapped_column(
+    pipeline_state: Mapped[dict[str, Any] | None] = mapped_column(
         JSON,
         nullable=True,
     )
-    """Children offered for selection/confirmation, in presented order."""
+    """Per-capability conversation state produced with this reply, by capability name."""

@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from typing import Any
 from uuid import UUID
 
 from pydantic_ai.exceptions import (
@@ -16,8 +17,8 @@ from pydantic_ai.messages import (
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.capabilities import CAPABILITIES
 from app.core.settings import settings
-from app.pipeline.children import list_children
 from app.pipeline.context import PipelineContext, PipelineResult
 from app.pipeline.orchestrator import FALLBACK_MESSAGE, ChatPipeline
 from app.repositories.conversation import ConversationRepository
@@ -74,7 +75,7 @@ class ChatService:
                 return conversation_id, existing_response
 
         history: list[ModelMessage] = []
-        presented_child_ids: list[str] = []
+        previous_state: dict[str, Any] = {}
 
         if conversation_id is None:
             conversation = await self.repository.create(
@@ -101,15 +102,13 @@ class ChatService:
                     )
 
             if conversation.messages and conversation.messages[-1].role == "assistant":
-                presented_child_ids = (
-                    conversation.messages[-1].presented_child_ids or []
-                )
+                previous_state = conversation.messages[-1].pipeline_state or {}
 
-        children = await list_children(self.db, user_id)
-        pending_refs = [
-            ref
-            for child_id in presented_child_ids
-            if (ref := children.ref_of(UUID(child_id))) is not None
+        turns = [
+            await capability.start_turn(
+                self.db, user_id, previous_state.get(capability.name)
+            )
+            for capability in CAPABILITIES
         ]
 
         try:
@@ -118,8 +117,7 @@ class ChatService:
                     PipelineContext(
                         message=message,
                         history=history,
-                        children=children,
-                        pending_refs=pending_refs,
+                        turns=turns,
                     )
                 )
 
@@ -136,6 +134,9 @@ class ChatService:
 
             response = PipelineResult(message=FALLBACK_MESSAGE, approved=False)
 
+        # A failed turn keeps the previous state, so the user can simply answer again.
+        state = response.state if response.approved else previous_state
+
         await self.repository.add_message(
             conversation_id=conversation.id,
             user_id=user_id,
@@ -149,12 +150,8 @@ class ChatService:
             user_id=user_id,
             role="assistant",
             content=response.message,
-            response_type=(
-                "child_context"
-                if response.mentioned_child_ids or response.presented_child_ids
-                else "general"
-            ),
-            presented_child_ids=response.presented_child_ids,
+            response_type=response.response_type,
+            pipeline_state=state or None,
         )
 
         return conversation.id, response.message

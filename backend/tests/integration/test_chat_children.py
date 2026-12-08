@@ -24,6 +24,11 @@ ANA_BEATRIZ = ChildSeed("Ana Beatriz Souza", date(2021, 1, 10), None, "female")
 PEDRO = ChildSeed("Pedro Souza", date(2016, 12, 8), "Pepe", "male")
 
 
+def age_today(born: date) -> int:
+    today = date.today()
+    return today.year - born.year - ((today.month, today.day) < (born.month, born.day))
+
+
 def cases() -> list[Case[Conversation, Transcript, Any]]:
     return [
         Case(
@@ -86,7 +91,10 @@ def cases() -> list[Case[Conversation, Transcript, Any]]:
                 registered_children=[PEDRO], turns=["Meu filho não quer ir à escola"]
             ),
             evaluators=(
-                TurnContains(turn=0, texts=["• Pedro Souza (Pepe), 9 anos"]),
+                TurnContains(
+                    turn=0,
+                    texts=[f"• Pedro Souza (Pepe), {age_today(PEDRO.birth_date)} anos"],
+                ),
                 LLMJudge(
                     rubric=JUDGE_BASE_RUBRIC + "NASC must ask her to confirm the child "
                     "shown before giving any child-specific guidance.",

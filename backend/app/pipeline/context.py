@@ -1,23 +1,23 @@
 from dataclasses import dataclass, field
-from uuid import UUID
+from typing import Any
 
 from pydantic_ai.messages import ModelMessage
 
-from app.pipeline.children import RegisteredChildren
+from app.pipeline.capability import CapabilityTurn
 
 
 @dataclass
 class PipelineContext:
     message: str
     history: list[ModelMessage]
-    children: RegisteredChildren
-    pending_refs: list[str] = field(default_factory=list)
-    """Candidates presented in the previous assistant message, in presented order."""
+    turns: list[CapabilityTurn] = field(default_factory=list)
+    """Registered capabilities, loaded for this turn."""
 
 
 @dataclass
 class PipelineResult:
     message: str
     approved: bool
-    mentioned_child_ids: list[UUID] = field(default_factory=list)
-    presented_child_ids: list[UUID] = field(default_factory=list)
+    state: dict[str, Any] = field(default_factory=dict)
+    """Per-capability state to persist with the reply, by capability name."""
+    response_type: str = "general"

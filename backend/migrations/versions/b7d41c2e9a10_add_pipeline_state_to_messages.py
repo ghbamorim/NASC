@@ -1,4 +1,4 @@
-"""add presented child ids to messages
+"""add pipeline state to messages
 
 Revision ID: b7d41c2e9a10
 Revises: eb0c07a8d6e5
@@ -20,11 +20,9 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     """Upgrade schema."""
-    op.add_column(
-        "messages", sa.Column("presented_child_ids", sa.JSON(), nullable=True)
-    )
+    op.add_column("messages", sa.Column("pipeline_state", sa.JSON(), nullable=True))
 
 
 def downgrade() -> None:
     """Downgrade schema."""
-    op.drop_column("messages", "presented_child_ids")
+    op.drop_column("messages", "pipeline_state")

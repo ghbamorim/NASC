@@ -1,5 +1,5 @@
-from app.agents.capabilities import capability_rules
 from app.agents.policy import NASC_SCOPE, SECURITY_POLICY
+from app.capabilities import rules_for
 from app.core.gemini import create_gemini_agent
 from app.core.settings import settings
 from app.pipeline.contracts import Review
@@ -21,6 +21,6 @@ judge_agent = create_gemini_agent(
         "Decision: retry_interpretation if interpretation fails; otherwise "
         "retry_response if any criterion fails; otherwise approve. "
         "Rejections must state specific issues and actionable feedback."
-        + capability_rules("judge")
+        + rules_for("judge")
     ),
 )

@@ -83,19 +83,33 @@ class RegisteredChildren:
 
         Besides full name and nickname, any single name token (e.g. "Beatriz") counts
         when it belongs to only one registered child. Shared tokens ("Ana", a common
-        surname) are left to the judge. False positives only force a retry.
+        surname) are left to the judge. Longer terms are matched first and consume
+        their words, so "Alex Teste 2" does not also count as "Alex Teste".
         """
-        haystack = f" {normalize_text(text)} "
+        words = normalize_text(text).split()
         tokens = [set(normalize_text(r.name).split()) for r in self.records]
-        found: set[str] = set()
+        candidates: list[tuple[list[str], str]] = []
         for index, record in enumerate(self.records):
             others = set().union(*(t for i, t in enumerate(tokens) if i != index))
-            terms = [normalize_text(record.name)]
+            terms = {normalize_text(record.name)}
             if record.nickname:
-                terms.append(normalize_text(record.nickname))
-            terms += [t for t in tokens[index] - others if len(t) >= 3]
-            if any(term and f" {term} " in haystack for term in terms):
-                found.add(record.ref)
+                terms.add(normalize_text(record.nickname))
+            terms |= {t for t in tokens[index] - others if len(t) >= 3}
+            candidates += [(term.split(), record.ref) for term in terms if term]
+        candidates.sort(key=lambda candidate: len(candidate[0]), reverse=True)
+
+        used = [False] * len(words)
+        found: set[str] = set()
+        for term, ref in candidates:
+            size = len(term)
+            for start in range(len(words) - size + 1):
+                span = range(start, start + size)
+                if words[start : start + size] == term and not any(
+                    used[i] for i in span
+                ):
+                    for i in span:
+                        used[i] = True
+                    found.add(ref)
         return found
 
     def redact(self, text: str) -> str:

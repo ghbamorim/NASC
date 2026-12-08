@@ -1,5 +1,5 @@
-from app.agents.capabilities import capability_rules
 from app.agents.policy import NASC_SCOPE, SECURITY_POLICY
+from app.capabilities import rules_for
 from app.core.gemini import create_gemini_agent
 from app.core.settings import settings
 from app.pipeline.contracts import DraftResponse
@@ -18,6 +18,6 @@ responder_agent = create_gemini_agent(
         "autonomy, inclusion and well-being. Do not diagnose or prescribe treatments. "
         "For out_of_scope requests, kindly explain your scope and suggest a "
         "general-purpose assistant. The interpretation was validated by the "
-        "application; follow it." + capability_rules("responder")
+        "application; follow it." + rules_for("responder")
     ),
 )

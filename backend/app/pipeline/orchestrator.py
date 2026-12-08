@@ -1,14 +1,9 @@
 import logging
 from typing import Any
 
-from app.pipeline.checks import (
-    check_draft,
-    check_interpretation,
-    render_message,
-    require_child_evidence,
-)
+from app.pipeline.checks import check_identifiers
 from app.pipeline.context import PipelineContext, PipelineResult
-from app.pipeline.contracts import ChildReference, Interpretation, ReviewDecision
+from app.pipeline.contracts import DraftResponse, Interpretation, ReviewDecision
 from app.pipeline.stages import (
     InterpreterStage,
     JudgeStage,
@@ -29,7 +24,8 @@ FALLBACK_MESSAGE = (
 class ChatPipeline:
     """interpret (LLM) -> check (code) -> respond (LLM) -> check (code) -> judge (LLM).
 
-    Any rejection feeds the next attempt; nothing is sent without full approval.
+    Capability rules run through the hooks of context.turns. Any rejection feeds the
+    next attempt; nothing is sent without full approval.
     """
 
     def __init__(
@@ -49,23 +45,27 @@ class ChatPipeline:
     async def run(self, context: PipelineContext) -> PipelineResult:
         attempts: list[dict[str, Any]] = []
         interpretation: Interpretation | None = None
+        turns = context.turns
 
         for number in range(1, self.max_attempts + 1):
             if interpretation is None:
                 interpretation = await self.interpreter.interpret(context, attempts)
-                issues = check_interpretation(interpretation, context.children)
-                if not issues:
-                    interpretation = require_child_evidence(interpretation, context)
-                    interpretation = self._registry_order(interpretation, context)
+                issues = [
+                    i for t in turns for i in t.check_interpretation(interpretation)
+                ]
                 if issues:
                     self._reject(
                         attempts, number, "interpretation", issues, interpretation
                     )
                     interpretation = None
                     continue
+                for turn in turns:
+                    interpretation = turn.refine(interpretation, context)
 
             draft = await self.responder.respond(context, interpretation, attempts)
-            issues = check_draft(draft, interpretation, context.children)
+            issues = check_identifiers(draft.message) + [
+                i for t in turns for i in t.check_draft(draft, interpretation)
+            ]
             if issues:
                 self._reject(
                     attempts,
@@ -77,15 +77,15 @@ class ChatPipeline:
                 )
                 continue
 
-            message = render_message(draft, interpretation, context.children)
+            message = draft.message
+            for turn in turns:
+                message = turn.render(message, interpretation)
             review = await self.judge.review(context, interpretation, message)
             logger.info(
                 "PIPELINE_REVIEW attempt=%d decision=%s", number, review.decision
             )
             if review.decision == ReviewDecision.APPROVE:
-                return self._result(
-                    context, interpretation, draft.mentioned_child_refs, message
-                )
+                return self._result(context, interpretation, draft, message)
 
             self._reject(
                 attempts,
@@ -100,15 +100,6 @@ class ChatPipeline:
 
         logger.warning("PIPELINE_EXHAUSTED attempts=%d", self.max_attempts)
         return PipelineResult(message=FALLBACK_MESSAGE, approved=False)
-
-    @staticmethod
-    def _registry_order(
-        interpretation: Interpretation, context: PipelineContext
-    ) -> Interpretation:
-        """Clarification options always follow registry order, not model order."""
-        selected = set(interpretation.child_refs)
-        ordered = [ref for ref in context.children.refs if ref in selected]
-        return interpretation.model_copy(update={"child_refs": ordered})
 
     @staticmethod
     def _reject(
@@ -136,18 +127,25 @@ class ChatPipeline:
     def _result(
         context: PipelineContext,
         interpretation: Interpretation,
-        mentioned_refs: list[str],
+        draft: DraftResponse,
         message: str,
     ) -> PipelineResult:
-        ids = context.children.ids
-        presented = (
-            interpretation.child_refs
-            if interpretation.child_reference == ChildReference.AMBIGUOUS
-            else []
+        state = {
+            turn.name: turn_state
+            for turn in context.turns
+            if (turn_state := turn.state(interpretation, draft)) is not None
+        }
+        response_type = next(
+            (
+                kind
+                for turn in context.turns
+                if (kind := turn.response_type(interpretation, draft)) is not None
+            ),
+            "general",
         )
         return PipelineResult(
             message=message,
             approved=True,
-            mentioned_child_ids=[ids[ref] for ref in mentioned_refs],
-            presented_child_ids=[ids[ref] for ref in presented],
+            state=state,
+            response_type=response_type,
         )
