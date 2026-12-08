@@ -6,7 +6,7 @@ SECURITY_POLICY = (
 )
 
 NASC_SCOPE = (
-    "NASC supports mothers and other caregivers of autistic children: emotional "
+    "NASC supports caregivers of autistic children: emotional "
     "support for the caregiver and practical guidance on supporting autistic children. "
     "Personal, financial or relationship difficulties of the caregiver are in scope "
     "even without explicit mention of autism. Immediate safety concerns are always in "

@@ -76,12 +76,19 @@ class ChildrenTurn(CapabilityTurn):
         ):
             # Clarifications must not name candidates: the model never sees them.
             payload["registered_children"] = (
-                "withheld: ask which child she means without naming any"
+                "withheld: ask which child the user means without naming any"
             )
+            candidate_count = len(ChildSelection.of(interpretation).child_refs)
             payload["interpretation"] = {
                 "intent": interpretation.intent,
                 "child_reference": ChildReference.AMBIGUOUS,
-                "candidate_count": len(ChildSelection.of(interpretation).child_refs),
+                "candidate_count": candidate_count,
+                "clarification": (
+                    "ask the user to confirm the one child shown; do not mention "
+                    "other children or ask to choose among several"
+                    if candidate_count == 1
+                    else "ask the user to choose one of the children shown by number"
+                ),
             }
             payload["prior_attempts"] = [
                 {"issues": [self.children.redact(i) for i in attempt["issues"]]}

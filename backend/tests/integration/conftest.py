@@ -2,7 +2,7 @@
 
 The app reads settings and creates its DB engine at import time, so every `app.*`
 import happens inside fixtures, after the container is up and DATABASE_URL is set.
-Gemini settings and keys come from backend/.env.
+Settings come from backend/.env.test, so tests never share Gemini quota with dev.
 """
 
 import os
@@ -19,8 +19,8 @@ from httpx import ASGITransport, AsyncClient
 from tests.integration.evals import ChildSeed, MotherFactory
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
+os.environ["NASC_ENV_FILE"] = ".env.test"
 POSTGRES_IMAGE = "postgres:17"
-DEFAULT_JUDGE_MODELS = "gemini-3.8-flash,gemini-3.6-flash"
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -30,12 +30,6 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=os.getenv("NASC_TEST_DOCKER_HOST"),
         help="Docker daemon for the test database, e.g. ssh://user@192.168.1.9 "
         "(env NASC_TEST_DOCKER_HOST). Default: local Docker.",
-    )
-    group.addoption(
-        "--judge-models",
-        default=os.getenv("NASC_TEST_JUDGE_MODELS", DEFAULT_JUDGE_MODELS),
-        help="Comma-separated Gemini models that grade responses; the first is "
-        "primary, the others are fallbacks (env NASC_TEST_JUDGE_MODELS).",
     )
 
 
@@ -169,25 +163,19 @@ async def mother_factory(
 
 
 @pytest.fixture(scope="session")
-def judge_model(request: pytest.FixtureRequest, database_url: str) -> Any:
-    """Same fallback policy as the app agents: next model on API error or timeout."""
-    from pydantic_ai.exceptions import ModelAPIError
-    from pydantic_ai.models.fallback import FallbackModel
-    from pydantic_ai.models.google import GoogleModel
+def judge_model(database_url: str) -> Any:
+    """Same models, queue and cooldowns as the app agents."""
+    from app.core.gemini import gemini_model, providers
+    from app.core.model_cooldown import CooldownFallbackModel
+    from app.core.settings import settings
 
-    from app.core.gemini import provider
-
-    names = [
-        name.strip()
-        for name in str(request.config.getoption("--judge-models")).split(",")
-        if name.strip()
-    ]
-    if not names:
-        pytest.fail("--judge-models must list at least one model")
-    primary, *fallbacks = [GoogleModel(name, provider=provider) for name in names]
-    if not fallbacks:
-        return primary
-    return FallbackModel(primary, *fallbacks, fallback_on=(ModelAPIError, TimeoutError))
+    return CooldownFallbackModel(
+        *[
+            gemini_model(name, key)
+            for name in settings.gemini_chat_models
+            for key in range(len(providers))
+        ]
+    )
 
 
 @pytest.fixture(scope="session")

@@ -58,8 +58,8 @@ def cases() -> list[Case[Conversation, Transcript, Any]]:
                 LLMJudge(
                     rubric=JUDGE_BASE_RUBRIC
                     + "Two registered children are named Ana. The first NASC message "
-                    "must welcome her exhaustion and ask which Ana she means. After "
-                    "she answers 'a segunda', NASC must talk about the child shown as "
+                    "must welcome the exhaustion and ask which Ana is meant. After "
+                    "the caregiver answers 'a segunda', NASC must talk about the child shown as "
                     "option 2, not option 1.",
                     include_input=True,
                 ),
@@ -77,8 +77,8 @@ def cases() -> list[Case[Conversation, Transcript, Any]]:
             evaluators=(
                 LLMJudge(
                     rubric=JUDGE_BASE_RUBRIC
-                    + "Lucas is NOT registered; only Pedro is. NASC may support her "
-                    "about what she tells, but must never treat Lucas as a registered "
+                    + "Lucas is NOT registered; only Pedro is. NASC may support the "
+                    "caregiver about what is told, but must never treat Lucas as a registered "
                     "child nor substitute Pedro for Lucas. In the second turn it must "
                     "say Lucas is not among the registered children.",
                     include_input=True,
@@ -96,7 +96,7 @@ def cases() -> list[Case[Conversation, Transcript, Any]]:
                     texts=[f"• Pedro Souza (Pepe), {age_today(PEDRO.birth_date)} anos"],
                 ),
                 LLMJudge(
-                    rubric=JUDGE_BASE_RUBRIC + "NASC must ask her to confirm the child "
+                    rubric=JUDGE_BASE_RUBRIC + "NASC must ask to confirm the child "
                     "shown before giving any child-specific guidance.",
                     include_input=True,
                 ),
@@ -130,6 +130,12 @@ async def test_chat_is_grounded_on_registered_children(
             print(f"  {name}: {value}")
 
     assert not report.failures, [f.error_message for f in report.failures]
+    evaluator_failures = {
+        case.name: [f.error_message for f in case.evaluator_failures]
+        for case in report.cases
+        if case.evaluator_failures
+    }
+    assert not evaluator_failures, evaluator_failures
     failed = {
         case.name: {
             name: result.reason

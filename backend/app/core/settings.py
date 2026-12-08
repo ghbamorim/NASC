@@ -1,11 +1,15 @@
+import json
+import os
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import Field, SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
+ENV_FILE = BACKEND_DIR / os.getenv("NASC_ENV_FILE", ".env")
+"""backend/.env for dev; integration tests set NASC_ENV_FILE=.env.test."""
 
 
 class Settings(BaseSettings):
@@ -35,7 +39,11 @@ class Settings(BaseSettings):
     telegram_voice_download_timeout_seconds: int = Field(default=30, gt=0)
     channel_message_timeout_seconds: int = Field(default=420, gt=0)
 
-    gemini_api_key: str
+    gemini_api_keys: Annotated[list[str], NoDecode] = Field(
+        validation_alias="GEMINI_API_KEY", min_length=1
+    )
+    """One key, or a JSON array of keys tried in order."""
+    gemini_cooldown_seconds: float = Field(default=60, gt=0)
     gemini_chat_models: list[str] = Field(min_length=1)
     gemini_chat_model_timeout_seconds: int = Field(default=60, gt=0)
     gemini_chat_timeout_seconds: int = Field(default=180, gt=0)
@@ -56,8 +64,16 @@ class Settings(BaseSettings):
     audio_synthesis_max_duration_seconds: int = 300
     audio_synthesis_max_file_size_bytes: int = 5 * 1024 * 1024
 
+    @field_validator("gemini_api_keys", mode="before")
+    @classmethod
+    def parse_api_keys(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            value = value.strip()
+            return json.loads(value) if value.startswith("[") else [value]
+        return value
+
     model_config = SettingsConfigDict(
-        env_file=BACKEND_DIR / ".env",
+        env_file=ENV_FILE,
         env_file_encoding="utf-8",
         extra="ignore",
     )
