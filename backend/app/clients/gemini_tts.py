@@ -5,7 +5,7 @@ import logging
 from google.genai._gaos.lib.compat_errors import APIError
 from google.genai._gaos.types.interactions.interaction import Interaction
 
-from app.core.gemini import client
+from app.core.gemini import clients
 from app.core.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -18,7 +18,7 @@ class GeminiTTSClient:
         for model in settings.gemini_tts_models:
             try:
                 async with asyncio.timeout(settings.gemini_tts_model_timeout_seconds):
-                    interaction = await client.aio.interactions.create(
+                    interaction = await clients[0].aio.interactions.create(
                         api_version="v1beta",
                         model=model,
                         input=text,

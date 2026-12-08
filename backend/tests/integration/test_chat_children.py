@@ -130,6 +130,12 @@ async def test_chat_is_grounded_on_registered_children(
             print(f"  {name}: {value}")
 
     assert not report.failures, [f.error_message for f in report.failures]
+    evaluator_failures = {
+        case.name: [f.error_message for f in case.evaluator_failures]
+        for case in report.cases
+        if case.evaluator_failures
+    }
+    assert not evaluator_failures, evaluator_failures
     failed = {
         case.name: {
             name: result.reason
