@@ -7,7 +7,7 @@ cooldown ends. The other pairs keep their order of preference.
 import logging
 import time
 
-from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError, ModelRequestTimeout
+from pydantic_ai.exceptions import ModelAPIError, ModelRequestTimeout
 from pydantic_ai.messages import ModelMessage, ModelResponse
 from pydantic_ai.models import Model, ModelRequestParameters
 from pydantic_ai.models.fallback import FallbackModel
@@ -20,9 +20,9 @@ logger = logging.getLogger(__name__)
 def should_cool_down(exc: Exception) -> bool:
     if isinstance(exc, TimeoutError | ModelRequestTimeout):
         return True
-    return isinstance(exc, ModelHTTPError) and (
-        exc.status_code == 429 or exc.status_code >= 500
-    )
+    # status_code also covers the Google client errors raised by TTS.
+    status = getattr(exc, "status_code", None)
+    return isinstance(status, int) and (status == 429 or status >= 500)
 
 
 class CooldownModel(WrapperModel):

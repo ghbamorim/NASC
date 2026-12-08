@@ -107,14 +107,14 @@ def resolve_option_selection(
                 child_reference=ChildReference.IDENTIFIED,
                 child_refs=[pending[option - 1]],
             ),
-            f"the mother selected option {option} of pending_clarification",
+            f"the user selected option {option} of pending_clarification",
         )
     return (
         ChildSelection(
             child_reference=ChildReference.AMBIGUOUS,
             child_refs=pending or children.refs,
         ),
-        f"option {option} matches no option currently offered, so she must choose "
+        f"option {option} matches no option currently offered, so the user must choose "
         + "again",
     )
 
@@ -127,7 +127,7 @@ def require_child_evidence(
     children: RegisteredChildren,
 ) -> Change:
     """An identified child must be named in the message or the conversation, or be
-    an option the mother was just asked to choose from. Otherwise ask to confirm."""
+    an option the user was just asked to choose from. Otherwise ask to confirm."""
     if selection.child_reference != ChildReference.IDENTIFIED:
         return None
     evidenced = (
