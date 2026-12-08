@@ -1,59 +1,74 @@
+"""Generic stage contracts. Capabilities extend the interpretation and the draft with
+their own fields for each turn; the core only knows reasoning, intent and message."""
+
 from enum import StrEnum
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, create_model, model_validator
 
-from app.agents.tool_registry import AgentTool
+CORE_INTENTS = ("caregiver_support", "out_of_scope")
 
 
-class MessageClassification(BaseModel):
+class Interpretation(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+    reasoning: str = Field(min_length=1)
     intent: str
-    context: str
-    tools: list[AgentTool]
+
+
+class DraftResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    message: str = Field(min_length=1)
+
+
+def interpretation_type(
+    intents: list[str], fields: dict[str, Any]
+) -> type[Interpretation]:
+    """Interpretation for one turn: allowed intents plus capability fields."""
+    intent_type: Any = Literal[tuple(intents)]  # type: ignore[valid-type]
+    return create_model(
+        "Interpretation",
+        __base__=Interpretation,
+        intent=(intent_type, ...),
+        **fields,
+    )
+
+
+def draft_type(fields: dict[str, Any]) -> type[DraftResponse]:
+    """Draft for one turn: the message plus capability fields."""
+    if not fields:
+        return DraftResponse
+    return create_model("DraftResponse", __base__=DraftResponse, **fields)
 
 
 class ReviewDecision(StrEnum):
     APPROVE = "approve"
-    RETRY_CLASSIFICATION = "retry_classification"
+    RETRY_INTERPRETATION = "retry_interpretation"
     RETRY_RESPONSE = "retry_response"
 
 
-class ResponseReview(BaseModel):
+class Assessment(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    decision: ReviewDecision
-    issues: list[str] = Field(default_factory=list)
-    feedback: str = ""
 
-
-class EvidenceAssessment(BaseModel):
-    model_config = ConfigDict(extra="forbid")
     criterion: str = Field(min_length=1)
     evidence: str = Field(min_length=1)
     verdict: Literal["pass", "fail", "not_applicable"]
 
 
-class SemanticReview(ResponseReview):
-    assessments: list[EvidenceAssessment] = Field(min_length=1)
-    justification: str = Field(min_length=1)
+class Review(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    assessments: list[Assessment] = Field(min_length=1)
+    issues: list[str] = Field(default_factory=list)
+    decision: ReviewDecision
+    feedback: str = ""
 
     @model_validator(mode="after")
     def validate_decision(self):
-        if self.decision == ReviewDecision.APPROVE and (
-            self.issues or any(item.verdict == "fail" for item in self.assessments)
-        ):
-            raise ValueError("Approval cannot contain unresolved objections")
-        return self
-
-
-class FactualReview(SemanticReview):
-    requested_reference: str
-    first_lookup_result: str
-    user_clarification: str
-    conclusion_supported: bool
-
-    @model_validator(mode="after")
-    def validate_conclusion(self):
-        if self.decision == ReviewDecision.APPROVE and not self.conclusion_supported:
-            raise ValueError("Approval requires a supported conclusion")
+        failed = any(item.verdict == "fail" for item in self.assessments)
+        if self.decision == ReviewDecision.APPROVE and (self.issues or failed):
+            raise ValueError("Approval cannot contain failed criteria or issues")
+        if self.decision != ReviewDecision.APPROVE and not (self.issues or failed):
+            raise ValueError("Rejection requires a failed criterion or an issue")
         return self

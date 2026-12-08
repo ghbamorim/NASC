@@ -1,83 +1,151 @@
-import asyncio
 import logging
+from typing import Any
 
-from app.pipeline.context import PipelineAttempt, PipelineContext, ValidatorReview
-from app.pipeline.contracts import ReviewDecision
+from app.pipeline.checks import check_identifiers
+from app.pipeline.context import PipelineContext, PipelineResult
+from app.pipeline.contracts import DraftResponse, Interpretation, ReviewDecision
 from app.pipeline.stages import (
-    ClassificationStage,
-    ClinicalValidator,
-    ExecutionStage,
-    FactualValidator,
-    PipelineStage,
-    PipelineValidator,
-    SecurityValidator,
+    InterpreterStage,
+    JudgeStage,
+    LLMInterpreter,
+    LLMJudge,
+    LLMResponder,
+    ResponderStage,
 )
-from app.pipeline.validators import ToolUsageValidator
-from app.schemas.agent_response import AgentResponse
 
 logger = logging.getLogger(__name__)
 
+FALLBACK_MESSAGE = (
+    "Não consegui gerar uma resposta confiável neste momento. "
+    "Por favor, tente novamente."
+)
+
 
 class ChatPipeline:
+    """interpret (LLM) -> check (code) -> respond (LLM) -> check (code) -> judge (LLM).
+
+    Capability rules run through the hooks of context.turns. Any rejection feeds the
+    next attempt; nothing is sent without full approval.
+    """
+
     def __init__(
         self,
-        classification: PipelineStage | None = None,
-        execution: PipelineStage | None = None,
-        validators: list[PipelineValidator] | None = None,
+        interpreter: InterpreterStage | None = None,
+        responder: ResponderStage | None = None,
+        judge: JudgeStage | None = None,
         max_attempts: int = 3,
     ) -> None:
         if max_attempts < 1:
             raise ValueError("max_attempts must be positive")
-        self.classification = classification or ClassificationStage()
-        self.execution = execution or ExecutionStage()
-        self.validators = (
-            validators
-            if validators is not None
-            else [
-                ToolUsageValidator(),
-                FactualValidator(),
-                SecurityValidator(),
-                ClinicalValidator(),
-            ]
-        )
+        self.interpreter = interpreter or LLMInterpreter()
+        self.responder = responder or LLMResponder()
+        self.judge = judge or LLMJudge()
         self.max_attempts = max_attempts
 
-    async def run(self, context: PipelineContext) -> AgentResponse:
-        reclassify = True
-        for attempt in range(1, self.max_attempts + 1):
-            if reclassify:
-                await self.classification.execute(context)
-            await self.execution.execute(context)
-            if context.classification is None or context.response is None:
-                raise RuntimeError("Pipeline produced no classification or response")
-            snapshot = PipelineAttempt(
-                number=attempt,
-                classification=context.classification,
-                response=context.response,
-                execution_trace=context.execution_trace,
-            ).model_copy(deep=True)
-            reviews = await asyncio.gather(
-                *(validator.validate(context) for validator in self.validators)
-            )
-            for validator, review in zip(self.validators, reviews, strict=True):
-                logger.info(
-                    "PIPELINE_REVIEW attempt=%d validator=%s decision=%s",
-                    attempt,
-                    type(validator).__name__,
-                    review.decision,
+    async def run(self, context: PipelineContext) -> PipelineResult:
+        attempts: list[dict[str, Any]] = []
+        interpretation: Interpretation | None = None
+        turns = context.turns
+
+        for number in range(1, self.max_attempts + 1):
+            if interpretation is None:
+                interpretation = await self.interpreter.interpret(context, attempts)
+                issues = [
+                    i for t in turns for i in t.check_interpretation(interpretation)
+                ]
+                if issues:
+                    self._reject(
+                        attempts, number, "interpretation", issues, interpretation
+                    )
+                    interpretation = None
+                    continue
+                for turn in turns:
+                    interpretation = turn.refine(interpretation, context)
+
+            draft = await self.responder.respond(context, interpretation, attempts)
+            issues = check_identifiers(draft.message) + [
+                i for t in turns for i in t.check_draft(draft, interpretation)
+            ]
+            if issues:
+                self._reject(
+                    attempts,
+                    number,
+                    "response_check",
+                    issues,
+                    interpretation,
+                    draft.message,
                 )
-                snapshot.reviews.append(
-                    ValidatorReview(
-                        validator=type(validator).__name__, review=review
-                    ).model_copy(deep=True)
-                )
-            context.attempts.append(snapshot)
-            if all(review.decision == ReviewDecision.APPROVE for review in reviews):
-                return context.response
-            reclassify = any(
-                review.decision == ReviewDecision.RETRY_CLASSIFICATION
-                for review in reviews
+                continue
+
+            message = draft.message
+            for turn in turns:
+                message = turn.render(message, interpretation)
+            review = await self.judge.review(context, interpretation, message)
+            logger.info(
+                "PIPELINE_REVIEW attempt=%d decision=%s", number, review.decision
             )
-        return AgentResponse(
-            message="Não consegui gerar uma resposta confiável neste momento. Por favor, tente novamente.",
+            if review.decision == ReviewDecision.APPROVE:
+                return self._result(context, interpretation, draft, message)
+
+            self._reject(
+                attempts,
+                number,
+                "review",
+                review.issues + ([review.feedback] if review.feedback else []),
+                interpretation,
+                message,
+            )
+            if review.decision == ReviewDecision.RETRY_INTERPRETATION:
+                interpretation = None
+
+        logger.warning("PIPELINE_EXHAUSTED attempts=%d", self.max_attempts)
+        return PipelineResult(message=FALLBACK_MESSAGE, approved=False)
+
+    @staticmethod
+    def _reject(
+        attempts: list[dict[str, Any]],
+        number: int,
+        stage: str,
+        issues: list[str],
+        interpretation: Interpretation,
+        message: str | None = None,
+    ) -> None:
+        logger.info(
+            "PIPELINE_REJECTED attempt=%d stage=%s issues=%s", number, stage, issues
+        )
+        attempts.append(
+            {
+                "attempt": number,
+                "rejected_at": stage,
+                "issues": issues,
+                "interpretation": interpretation.model_dump(mode="json"),
+                "message": message,
+            }
+        )
+
+    @staticmethod
+    def _result(
+        context: PipelineContext,
+        interpretation: Interpretation,
+        draft: DraftResponse,
+        message: str,
+    ) -> PipelineResult:
+        state = {
+            turn.name: turn_state
+            for turn in context.turns
+            if (turn_state := turn.state(interpretation, draft)) is not None
+        }
+        response_type = next(
+            (
+                kind
+                for turn in context.turns
+                if (kind := turn.response_type(interpretation, draft)) is not None
+            ),
+            "general",
+        )
+        return PipelineResult(
+            message=message,
+            approved=True,
+            state=state,
+            response_type=response_type,
         )

@@ -1,5 +1,4 @@
 from datetime import date
-from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -64,14 +63,3 @@ class ChildResponse(BaseChild):
             - self.birth_date.year
             - ((today.month, today.day) < (self.birth_date.month, self.birth_date.day))
         )
-
-
-ChildResolutionStatus = Literal[
-    "resolved", "ambiguous", "confirmation_required", "not_found"
-]
-
-
-class ChildResolution(BaseModel):
-    status: ChildResolutionStatus
-    candidates: list[ChildResponse]
-    child_id: UUID | None = None

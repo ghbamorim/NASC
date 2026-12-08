@@ -140,6 +140,20 @@ Speech synthesis defaults to `gemini-3.8-flash-tts` with `gemini-3.8-flash-lite-
 
 See `backend/.env.example` for available environment variables and default processing limits.
 
+## Tests
+
+Run from `backend/`.
+
+- `tests/unit`: no network, database or Gemini. Default target of `uv run pytest`.
+- `tests/integration`: real FastAPI app through HTTP, a disposable Postgres started with testcontainers (migrations applied), real Gemini calls from `backend/.env`, and responses graded with pydantic-evals (deterministic evaluators plus a Gemini `LLMJudge`).
+
+```bash
+uv run pytest
+uv run pytest tests/integration -s --docker-host ssh://<user>@192.168.1.9
+```
+
+`--docker-host` (or `NASC_TEST_DOCKER_HOST`) selects the Docker daemon; without it the local Docker is used. SSH hosts need key-based login, and the notebook must accept connections on the random port published for Postgres. `--judge-model` (or `NASC_TEST_JUDGE_MODEL`, default `gemini-3.8-flash`) selects the grading model. Unit and integration suites must run in separate commands because the app reads settings at import time.
+
 ## Infrastructure
 
 AWS infrastructure is managed through Terraform using reusable modules and independent environment configurations.
