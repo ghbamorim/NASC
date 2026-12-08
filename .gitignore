@@ -236,3 +236,6 @@ infra/environments/dev/telegram_webhook.zip
 lambdas/*/build/
 lambdas/*/function.zip
 lambdas/*/requirements.txt
+
+# Node
+node_modules/

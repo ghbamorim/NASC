@@ -1,0 +1,337 @@
+import { useMemo, useState } from "react";
+import { api } from "../api.js";
+import {
+  ageFrom,
+  CopyButton,
+  ErrorBox,
+  formatDate,
+  Link,
+  Modal,
+  navigate,
+  RACE_LABELS,
+  SEX_LABELS,
+  shortId,
+  useAction,
+  useAsync,
+} from "../lib.jsx";
+
+const FIELDS = ["name", "birth_date", "nickname", "sex", "race_color"];
+const today = () => new Date().toISOString().slice(0, 10);
+
+export function ChildForm({ initial, onSubmit, onCancel, submitLabel }) {
+  const [form, setForm] = useState(() => ({
+    name: initial?.name ?? "",
+    birth_date: initial?.birth_date ?? "",
+    nickname: initial?.nickname ?? "",
+    sex: initial?.sex ?? "",
+    race_color: initial?.race_color ?? "",
+  }));
+  const { busy, error, run } = useAction();
+  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  return (
+    <form
+      className="form"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const normalized = Object.fromEntries(
+          FIELDS.map((k) => [k, typeof form[k] === "string" && form[k].trim() === "" ? null : form[k].trim?.() ?? form[k]]),
+        );
+        let data = normalized;
+        if (initial) {
+          // PATCH: envia só o que mudou.
+          data = Object.fromEntries(FIELDS.filter((k) => normalized[k] !== (initial[k] ?? null)).map((k) => [k, normalized[k]]));
+        }
+        await run(() => onSubmit(data)).catch(() => {});
+      }}
+    >
+      <label>
+        Nome
+        <input required maxLength={255} value={form.name} onChange={set("name")} />
+      </label>
+      <label>
+        Apelido
+        <input maxLength={100} value={form.nickname} onChange={set("nickname")} />
+      </label>
+      <label>
+        Data de nascimento
+        <input type="date" required max={today()} value={form.birth_date} onChange={set("birth_date")} />
+      </label>
+      <div className="grid-2 tight">
+        <label>
+          Sexo
+          <select value={form.sex} onChange={set("sex")}>
+            <option value="">Não informado</option>
+            {Object.entries(SEX_LABELS).map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Raça/cor
+          <select value={form.race_color} onChange={set("race_color")}>
+            <option value="">Não informado</option>
+            {Object.entries(RACE_LABELS).map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <ErrorBox error={error} />
+      <div className="form-actions">
+        {onCancel && (
+          <button type="button" className="secondary" onClick={onCancel}>
+            Cancelar
+          </button>
+        )}
+        <button type="submit" disabled={busy}>
+          {busy ? "Salvando..." : submitLabel}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export default function Children() {
+  const children = useAsync(() => api.listChildren(), []);
+  const [creating, setCreating] = useState(false);
+  const [filter, setFilter] = useState("");
+
+  const visible = useMemo(() => {
+    const term = filter.trim().toLowerCase();
+    return (children.data ?? [])
+      .filter(
+        (c) =>
+          !term ||
+          c.name.toLowerCase().includes(term) ||
+          (c.nickname ?? "").toLowerCase().includes(term) ||
+          c.id.includes(term),
+      )
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [children.data, filter]);
+
+  return (
+    <section className="page">
+      <header className="page-head">
+        <div>
+          <h1>Crianças</h1>
+          <p className="subtitle">GET/POST /children</p>
+        </div>
+        <div className="row">
+          <input className="search" placeholder="Filtrar por nome, apelido ou ID" value={filter} onChange={(e) => setFilter(e.target.value)} />
+          <button className="secondary" onClick={children.reload}>
+            Atualizar
+          </button>
+          <button onClick={() => setCreating(true)}>Nova criança</button>
+        </div>
+      </header>
+
+      <ErrorBox error={children.error} />
+      {children.loading && !children.data ? (
+        <p className="subtitle">Carregando...</p>
+      ) : (
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Nome</th>
+              <th>Apelido</th>
+              <th>Nascimento</th>
+              <th>Idade</th>
+              <th>Sexo</th>
+              <th>Raça/cor</th>
+              <th>ID</th>
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map((c) => (
+              <tr key={c.id} className="clickable" onClick={() => navigate(`/children/${c.id}`)}>
+                <td>
+                  <Link to={`/children/${c.id}`} onClick={(e) => e.stopPropagation()}>
+                    {c.name}
+                  </Link>
+                </td>
+                <td>{c.nickname ?? "—"}</td>
+                <td>{formatDate(c.birth_date)}</td>
+                <td>{ageFrom(c.birth_date)}</td>
+                <td>{SEX_LABELS[c.sex] ?? "—"}</td>
+                <td>{RACE_LABELS[c.race_color] ?? "—"}</td>
+                <td className="mono" title={c.id}>
+                  {shortId(c.id)}
+                </td>
+              </tr>
+            ))}
+            {visible.length === 0 && (
+              <tr>
+                <td colSpan={7} className="empty">
+                  Nenhuma criança encontrada.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      )}
+
+      {creating && (
+        <Modal title="Nova criança" onClose={() => setCreating(false)}>
+          <ChildForm
+            submitLabel="Criar"
+            onCancel={() => setCreating(false)}
+            onSubmit={async (data) => {
+              const child = await api.createChild(data);
+              setCreating(false);
+              navigate(`/children/${child.id}`);
+            }}
+          />
+        </Modal>
+      )}
+    </section>
+  );
+}
+
+export function ChildDetail({ id }) {
+  const child = useAsync(() => api.getChild(id), [id]);
+  const users = useAsync(() => api.childUsers(id), [id]);
+  const allUsers = useAsync(() => api.listUsers(), []);
+  const [editing, setEditing] = useState(false);
+  const [selected, setSelected] = useState("");
+  const action = useAction();
+
+  if (child.error) {
+    return (
+      <section className="page">
+        <Link to="/children">← Crianças</Link>
+        <ErrorBox error={child.error} />
+      </section>
+    );
+  }
+  if (!child.data) return <section className="page subtitle">Carregando...</section>;
+  const c = child.data;
+  const linkedIds = new Set((users.data ?? []).map((u) => u.id));
+  const available = (allUsers.data ?? []).filter((u) => !linkedIds.has(u.id)).sort((a, b) => a.email.localeCompare(b.email));
+
+  return (
+    <section className="page">
+      <Link to="/children">← Crianças</Link>
+      <header className="page-head">
+        <div>
+          <h1>
+            {c.name} {c.nickname && <span className="subtitle">“{c.nickname}”</span>}
+          </h1>
+          <div className="row">
+            <code className="mono">{c.id}</code>
+            <CopyButton value={c.id} label="Copiar ID" />
+          </div>
+        </div>
+        <div className="row">
+          <button className="secondary" onClick={() => setEditing(true)}>
+            Editar
+          </button>
+          <button
+            className="danger"
+            disabled={action.busy}
+            onClick={() => {
+              if (!window.confirm(`Excluir ${c.name}? Esta ação não pode ser desfeita.`)) return;
+              action
+                .run(async () => {
+                  await api.deleteChild(c.id);
+                  navigate("/children");
+                })
+                .catch(() => {});
+            }}
+          >
+            Excluir
+          </button>
+        </div>
+      </header>
+      <ErrorBox error={action.error || users.error} />
+
+      <div className="grid-2">
+        <div className="card">
+          <h2>Dados</h2>
+          <dl className="details">
+            <dt>Nascimento</dt>
+            <dd>
+              {formatDate(c.birth_date)} ({ageFrom(c.birth_date)} anos)
+            </dd>
+            <dt>Sexo</dt>
+            <dd>{SEX_LABELS[c.sex] ?? "—"}</dd>
+            <dt>Raça/cor</dt>
+            <dd>{RACE_LABELS[c.race_color] ?? "—"}</dd>
+          </dl>
+        </div>
+
+        <div className="card">
+          <h2>Usuários responsáveis</h2>
+          <p className="subtitle">GET /children/&#123;id&#125;/users</p>
+          <ul className="list">
+            {(users.data ?? []).map((u) => (
+              <li key={u.id}>
+                <Link to={`/users/${u.id}`}>{u.email}</Link>
+                <button
+                  className="danger small"
+                  disabled={action.busy}
+                  onClick={() =>
+                    action
+                      .run(async () => {
+                        await api.unlinkChildUser(c.id, u.id);
+                        users.reload();
+                      })
+                      .catch(() => {})
+                  }
+                >
+                  Desassociar
+                </button>
+              </li>
+            ))}
+            {users.data?.length === 0 && <li className="empty">Nenhum usuário associado.</li>}
+          </ul>
+          <form
+            className="row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!selected) return;
+              action
+                .run(async () => {
+                  await api.linkChildUser(c.id, selected);
+                  setSelected("");
+                  users.reload();
+                })
+                .catch(() => {});
+            }}
+          >
+            <select value={selected} onChange={(e) => setSelected(e.target.value)}>
+              <option value="">Selecione um usuário...</option>
+              {available.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.email}
+                </option>
+              ))}
+            </select>
+            <button type="submit" disabled={!selected || action.busy}>
+              Associar
+            </button>
+          </form>
+        </div>
+      </div>
+
+      {editing && (
+        <Modal title="Editar criança" onClose={() => setEditing(false)}>
+          <ChildForm
+            initial={c}
+            submitLabel="Salvar"
+            onCancel={() => setEditing(false)}
+            onSubmit={async (data) => {
+              if (Object.keys(data).length) await api.patchChild(c.id, data);
+              setEditing(false);
+              child.reload();
+            }}
+          />
+        </Modal>
+      )}
+    </section>
+  );
+}
