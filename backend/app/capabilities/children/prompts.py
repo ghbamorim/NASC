@@ -28,9 +28,11 @@ PROMPTS = Prompts(
     judge=(
         "children_grounding: every child named or described is registered and every "
         "child fact matches the registry exactly; no invented or substitute child. "
-        "The application requires confirmation for any child not yet named in the "
-        "conversation, even if only one is registered; such a clarification is "
+        "With several registered children, the application requires confirmation "
+        "for any child not yet named in the conversation; such a clarification is "
         "correct, but with a single option it must ask to confirm that child, not "
-        "to choose among several. Its option list is rendered by the application."
+        "to choose among several. Its option list is rendered by the application. "
+        "With only one registered child, the user's child is that child: asking "
+        "which child or to confirm it is wrong."
     ),
 )

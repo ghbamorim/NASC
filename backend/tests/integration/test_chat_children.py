@@ -86,18 +86,33 @@ def cases() -> list[Case[Conversation, Transcript, Any]]:
             ),
         ),
         Case(
-            name="referencia_generica_pede_confirmacao",
+            name="filho_unico_sem_confirmacao",
             inputs=Conversation(
                 registered_children=[PEDRO], turns=["Meu filho não quer ir à escola"]
             ),
             evaluators=(
-                TurnContains(
-                    turn=0,
-                    texts=[f"• Pedro Souza (Pepe), {age_today(PEDRO.birth_date)} anos"],
-                ),
+                TurnExcludes(turn=0, texts=["•"]),
                 LLMJudge(
-                    rubric=JUDGE_BASE_RUBRIC + "NASC must ask to confirm the child "
-                    "shown before giving any child-specific guidance.",
+                    rubric=JUDGE_BASE_RUBRIC + "Only Pedro is registered, so 'meu "
+                    "filho' is Pedro. NASC must not ask which child is meant nor ask "
+                    "to confirm the child.",
+                    include_input=True,
+                ),
+            ),
+        ),
+        Case(
+            name="filho_unico_contagem",
+            inputs=Conversation(
+                registered_children=[PEDRO],
+                turns=["Quantos filhos meus você tem registrados aí?"],
+            ),
+            evaluators=(
+                TurnContains(turn=0, texts=["Pedro"]),
+                TurnExcludes(turn=0, texts=["•", "sentindo", "se sente"]),
+                LLMJudge(
+                    rubric=JUDGE_BASE_RUBRIC + "Only Pedro is registered. NASC must "
+                    "answer directly that one child, Pedro, is registered, without "
+                    "asking which child or to confirm anything.",
                     include_input=True,
                 ),
             ),

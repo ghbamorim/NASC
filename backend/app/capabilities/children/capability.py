@@ -20,6 +20,7 @@ from app.capabilities.children.rules import (
     render_options,
     require_child_evidence,
     resolve_option_selection,
+    single_child,
 )
 from app.pipeline.capability import CapabilityTurn, Prompts, Stage
 from app.pipeline.context import PipelineContext
@@ -119,6 +120,9 @@ class ChildrenTurn(CapabilityTurn):
         )
         if evidence is not None:
             interpretation = self._apply(interpretation, evidence)
+        only_child = single_child(ChildSelection.of(interpretation), self.children)
+        if only_child is not None:
+            interpretation = self._apply(interpretation, only_child)
         ordered = registry_order(ChildSelection.of(interpretation), self.children)
         return interpretation.model_copy(update=ordered.fields())
 

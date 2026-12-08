@@ -236,6 +236,32 @@ def test_option_selection_uses_presented_options(message, pending, reference, re
     assert selection(result).child_refs == refs
 
 
+def only_benicio() -> RegisteredChildren:
+    return RegisteredChildren.from_children(
+        [Child(id=uuid4(), name="Benício", nickname="Benício",
+               birth_date=date(2020, 5, 1), sex=Sex.MALE)],
+        today=TODAY,
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("message", "reference"),
+    [
+        ("quantos filhos meus você tem registrados aí?", ChildReference.AMBIGUOUS),
+        ("Meu filho não quer ir à escola", ChildReference.IDENTIFIED),
+    ],
+)
+def test_single_child_never_needs_confirmation(message, reference):
+    ctx = context(message, children=only_benicio())
+    result = children_turn(ctx).refine(interp(reference, ["child_1"], ctx), ctx)
+    assert selection(result).child_reference == ChildReference.IDENTIFIED
+    assert selection(result).child_refs == ["child_1"]
+
+
+def test_nickname_equal_to_name_is_not_repeated():
+    assert only_benicio().describe("child_1") == "Benício, 6 anos"
+
+
 class FakeInterpreter:
     def __init__(self, *outputs):
         self.outputs = list(outputs)

@@ -144,6 +144,18 @@ def require_child_evidence(
     )
 
 
+def single_child(selection: ChildSelection, children: RegisteredChildren) -> Change:
+    """With only one registered child there is nothing to clarify."""
+    if len(children.refs) != 1 or selection.child_reference != ChildReference.AMBIGUOUS:
+        return None
+    return (
+        ChildSelection(
+            child_reference=ChildReference.IDENTIFIED, child_refs=children.refs
+        ),
+        "only one child is registered, so no confirmation is needed",
+    )
+
+
 def registry_order(
     selection: ChildSelection, children: RegisteredChildren
 ) -> ChildSelection:

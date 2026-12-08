@@ -127,7 +127,12 @@ class RegisteredChildren:
 
     def describe(self, ref: str) -> str:
         record = self.get(ref)
-        nickname = f" ({record.nickname})" if record.nickname else ""
+        nickname = (
+            f" ({record.nickname})"
+            if record.nickname
+            and normalize_text(record.nickname) != normalize_text(record.name)
+            else ""
+        )
         unit = "ano" if record.age == 1 else "anos"
         return f"{record.name}{nickname}, {record.age} {unit}"
 
