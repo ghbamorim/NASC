@@ -1,5 +1,7 @@
 # NASC — Simulador local de canais
 
+> Esta pasta contém o **build** do painel administrativo React (`admin-frontend/`). Não edite `index.html` ou `assets/` aqui: altere o código em `admin-frontend/` e rode `npm run build`. O simulador HTML original descrito abaixo continua em `/frontend/legacy.html`; o painel React reproduz os mesmos fluxos nas telas "Chat direto" e "Chat via canal".
+
 Interface HTML/JavaScript para testar o FastAPI local, sem dependências externas.
 
 ## Inicialização
