@@ -16,12 +16,11 @@ from pydantic_ai.messages import (
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agents.dependencies import AgentDependencies
 from app.core.settings import settings
-from app.pipeline.context import PipelineContext
-from app.pipeline.orchestrator import ChatPipeline
+from app.pipeline.children import list_children
+from app.pipeline.context import PipelineContext, PipelineResult
+from app.pipeline.orchestrator import FALLBACK_MESSAGE, ChatPipeline
 from app.repositories.conversation import ConversationRepository
-from app.schemas.agent_response import AgentResponse
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +74,7 @@ class ChatService:
                 return conversation_id, existing_response
 
         history: list[ModelMessage] = []
+        presented_child_ids: list[str] = []
 
         if conversation_id is None:
             conversation = await self.repository.create(
@@ -100,10 +100,17 @@ class ChatService:
                         ModelResponse(parts=[TextPart(content=item.content)])
                     )
 
-        deps = AgentDependencies(
-            db=self.db,
-            user_id=user_id,
-        )
+            if conversation.messages and conversation.messages[-1].role == "assistant":
+                presented_child_ids = (
+                    conversation.messages[-1].presented_child_ids or []
+                )
+
+        children = await list_children(self.db, user_id)
+        pending_refs = [
+            ref
+            for child_id in presented_child_ids
+            if (ref := children.ref_of(UUID(child_id))) is not None
+        ]
 
         try:
             async with asyncio.timeout(settings.gemini_chat_timeout_seconds):
@@ -111,7 +118,8 @@ class ChatService:
                     PipelineContext(
                         message=message,
                         history=history,
-                        deps=deps,
+                        children=children,
+                        pending_refs=pending_refs,
                     )
                 )
 
@@ -126,12 +134,7 @@ class ChatService:
                 type(exc).__name__,
             )
 
-            response = AgentResponse(
-                message=(
-                    "Não consegui gerar uma resposta confiável "
-                    "neste momento. Por favor, tente novamente."
-                ),
-            )
+            response = PipelineResult(message=FALLBACK_MESSAGE, approved=False)
 
         await self.repository.add_message(
             conversation_id=conversation.id,
@@ -146,7 +149,12 @@ class ChatService:
             user_id=user_id,
             role="assistant",
             content=response.message,
-            response_type="tool_based" if deps.tool_results else "general",
+            response_type=(
+                "child_context"
+                if response.mentioned_child_ids or response.presented_child_ids
+                else "general"
+            ),
+            presented_child_ids=response.presented_child_ids,
         )
 
         return conversation.id, response.message

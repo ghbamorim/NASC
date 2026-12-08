@@ -1,7 +1,7 @@
 from typing import TYPE_CHECKING, Literal
 from uuid import UUID, uuid4
 
-from sqlalchemy import ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
@@ -45,3 +45,8 @@ class Message(Base):
         String(255),
         nullable=True,
     )
+    presented_child_ids: Mapped[list[str] | None] = mapped_column(
+        JSON,
+        nullable=True,
+    )
+    """Children offered for selection/confirmation, in presented order."""

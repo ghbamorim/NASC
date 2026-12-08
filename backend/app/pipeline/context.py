@@ -1,32 +1,23 @@
 from dataclasses import dataclass, field
+from uuid import UUID
 
-from pydantic import BaseModel, Field, SerializeAsAny
 from pydantic_ai.messages import ModelMessage
 
-from app.agents.dependencies import AgentDependencies
-from app.pipeline.contracts import MessageClassification, ResponseReview
-from app.schemas.agent_response import AgentResponse
-
-
-class ValidatorReview(BaseModel):
-    validator: str
-    review: SerializeAsAny[ResponseReview]
-
-
-class PipelineAttempt(BaseModel):
-    number: int
-    classification: MessageClassification
-    response: AgentResponse
-    execution_trace: list[ModelMessage]
-    reviews: list[ValidatorReview] = Field(default_factory=list)
+from app.pipeline.children import RegisteredChildren
 
 
 @dataclass
 class PipelineContext:
     message: str
     history: list[ModelMessage]
-    deps: AgentDependencies
-    classification: MessageClassification | None = None
-    response: AgentResponse | None = None
-    execution_trace: list[ModelMessage] = field(default_factory=list)
-    attempts: list[PipelineAttempt] = field(default_factory=list)
+    children: RegisteredChildren
+    pending_refs: list[str] = field(default_factory=list)
+    """Candidates presented in the previous assistant message, in presented order."""
+
+
+@dataclass
+class PipelineResult:
+    message: str
+    approved: bool
+    mentioned_child_ids: list[UUID] = field(default_factory=list)
+    presented_child_ids: list[UUID] = field(default_factory=list)

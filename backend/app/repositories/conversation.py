@@ -41,6 +41,7 @@ class ConversationRepository:
         content: str,
         external_message_id: str | None = None,
         response_type: str | None = None,
+        presented_child_ids: list[UUID] | None = None,
     ) -> Message:
         stmt = (
             select(Conversation)
@@ -73,6 +74,11 @@ class ConversationRepository:
             sequence=next_sequence,
             external_message_id=external_message_id,
             response_type=response_type,
+            presented_child_ids=(
+                [str(child_id) for child_id in presented_child_ids]
+                if presented_child_ids
+                else None
+            ),
         )
         self.db.add(message)
         await self.db.flush()
