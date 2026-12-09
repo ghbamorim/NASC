@@ -144,6 +144,7 @@ async def test_patch_rejects_null_required_fields(api, admin):
     created = (await api.post(BASE, json=condition(category["id"]))).json()
     response = await api.patch(f"{BASE}/{created['id']}", json={"code": None})
     assert response.status_code == 422
+    assert "code cannot be null" in response.json()["detail"][0]["msg"]
 
 
 async def test_missing_rows(api, admin):

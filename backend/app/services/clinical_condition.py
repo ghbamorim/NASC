@@ -4,10 +4,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictError, NotFoundError
 from app.models.clinical_condition import ClinicalCondition, ConditionCategory
-from app.repositories.clinical_condition import (
-    ClinicalConditionRepository,
-    ConditionCategoryRepository,
-)
+from app.repositories.clinical_condition import ClinicalConditionRepository
+from app.repositories.condition_category import ConditionCategoryRepository
 from app.schemas.clinical_condition import (
     ClinicalConditionCreate,
     ClinicalConditionPatch,

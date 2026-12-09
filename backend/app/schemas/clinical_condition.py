@@ -2,7 +2,14 @@ from enum import StrEnum
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    field_validator,
+)
 
 
 class CodeSystem(StrEnum):
@@ -73,9 +80,9 @@ class ClinicalConditionPatch(BaseModel):
 
     @field_validator("system", "code", "name", "category_id", "is_active")
     @classmethod
-    def validate_required_fields(cls, value):
+    def validate_required_fields(cls, value, info: ValidationInfo):
         if value is None:
-            raise ValueError("Field cannot be null")
+            raise ValueError(f"{info.field_name} cannot be null")
         return value
 
 

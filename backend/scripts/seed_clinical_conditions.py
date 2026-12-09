@@ -11,10 +11,8 @@ import asyncio
 from dataclasses import dataclass
 
 from app.core.dependencies.database import SessionLocal
-from app.repositories.clinical_condition import (
-    ClinicalConditionRepository,
-    ConditionCategoryRepository,
-)
+from app.repositories.clinical_condition import ClinicalConditionRepository
+from app.repositories.condition_category import ConditionCategoryRepository
 from app.schemas.clinical_condition import (
     ClinicalConditionCreate,
     CodeSystem,
