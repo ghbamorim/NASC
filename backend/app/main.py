@@ -12,8 +12,8 @@ from app.routers.auth import router as auth_router
 from app.routers.channel_messages import router as channel_messages_router
 from app.routers.channel_user import router as channel_user_router
 from app.routers.chat import router as chat_router
-from app.routers.child import router as child_router
 from app.routers.clinical_condition import router as clinical_condition_router
+from app.routers.patient import router as patient_router
 from app.routers.user import router as user_router
 
 logging.basicConfig(level=logging.INFO)
@@ -35,7 +35,7 @@ app.include_router(channel_user_router)
 app.include_router(chat_router)
 app.include_router(channel_messages_router)
 app.include_router(audio_router)
-app.include_router(child_router)
+app.include_router(patient_router)
 app.include_router(clinical_condition_router)
 
 app.mount(

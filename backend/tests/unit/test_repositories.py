@@ -10,19 +10,21 @@ from app.core.security import verify_password
 from app.repositories.channel_conversation import ChannelConversationRepository
 from app.repositories.channel_link_token import ChannelLinkTokenRepository
 from app.repositories.channel_user import ChannelUserRepository
-from app.repositories.child import ChildRepository
-from app.repositories.child_user import ChildUserRepository
 from app.repositories.conversation import ConversationRepository
+from app.repositories.patient import PatientRepository
+from app.repositories.patient_user import PatientUserRepository
 from app.repositories.user import UserRepository
-from app.schemas.child import ChildCreate, ChildPatch, ChildUpdate
+from app.schemas.patient import PatientCreate, PatientPatch, PatientUpdate
 from app.schemas.user import UserCreate, UserPatch, UserUpdate
 from tests.unit.conftest import add_user
 
 pytestmark = pytest.mark.anyio
 
 
-def child_data(**fields: Any) -> ChildCreate:
-    return ChildCreate(**{"name": "Benício", "birth_date": date(2020, 5, 1), **fields})
+def patient_data(**fields: Any) -> PatientCreate:
+    return PatientCreate(
+        **{"name": "Benício", "birth_date": date(2020, 5, 1), **fields}
+    )
 
 
 async def test_user_repository_crud(db):
@@ -56,45 +58,45 @@ async def test_user_repository_missing_user(db):
         await repository.delete_user(uuid4())
 
 
-async def test_child_repository_crud(db):
-    repository = ChildRepository(db)
-    child = await repository.create(child_data(nickname="Beni"))
-    assert await repository.get(child.id) is child
-    assert await repository.get_all() == [child]
+async def test_patient_repository_crud(db):
+    repository = PatientRepository(db)
+    patient = await repository.create(patient_data(nickname="Beni"))
+    assert await repository.get(patient.id) is patient
+    assert await repository.get_all() == [patient]
 
-    await repository.update(child.id, ChildPatch(nickname="Bê"))
-    assert child.nickname == "Bê" and child.name == "Benício"
+    await repository.update(patient.id, PatientPatch(nickname="Bê"))
+    assert patient.nickname == "Bê" and patient.name == "Benício"
 
     await repository.update(
-        child.id, ChildUpdate(name="Pedro", birth_date=date(2019, 1, 1))
+        patient.id, PatientUpdate(name="Pedro", birth_date=date(2019, 1, 1))
     )
-    assert child.name == "Pedro" and child.nickname is None
+    assert patient.name == "Pedro" and patient.nickname is None
 
-    await repository.delete_child(child.id)
+    await repository.delete_patient(patient.id)
     await db.flush()
-    assert await repository.get(child.id) is None
+    assert await repository.get(patient.id) is None
 
 
-async def test_child_repository_missing_child(db):
-    repository = ChildRepository(db)
+async def test_patient_repository_missing_patient(db):
+    repository = PatientRepository(db)
     with pytest.raises(NotFoundError):
-        await repository.update(uuid4(), ChildPatch(nickname="x"))
+        await repository.update(uuid4(), PatientPatch(nickname="x"))
     with pytest.raises(NotFoundError):
-        await repository.delete_child(uuid4())
+        await repository.delete_patient(uuid4())
 
 
-async def test_child_user_repository(db):
+async def test_patient_user_repository(db):
     user = await add_user(db)
-    child = await ChildRepository(db).create(child_data())
-    repository = ChildUserRepository(db)
+    patient = await PatientRepository(db).create(patient_data())
+    repository = PatientUserRepository(db)
 
-    link = await repository.create(child.id, user.id)
-    assert await repository.get(child.id, user.id) is link
-    assert await repository.get_users_by_child(child.id) == [user]
-    assert await repository.get_children_by_user(user.id) == [child]
+    link = await repository.create(patient.id, user.id)
+    assert await repository.get(patient.id, user.id) is link
+    assert await repository.get_users_by_patient(patient.id) == [user]
+    assert await repository.get_patients_by_user(user.id) == [patient]
 
     await repository.delete(link)
-    assert await repository.get(child.id, user.id) is None
+    assert await repository.get(patient.id, user.id) is None
 
 
 async def test_conversation_repository(db):

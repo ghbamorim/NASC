@@ -7,10 +7,10 @@ Painel administrativo em React (Vite) para a API NASC. O build é servido pelo F
 | Tela | Endpoints |
 | --- | --- |
 | Login / logout | `POST /auth`, `DELETE /auth` (cookie httpOnly) |
-| Painel | `GET /health`, contagens de usuários e crianças |
+| Painel | `GET /health`, contagens de usuários e pacientes |
 | Usuários | `GET/POST /users`, `GET/PATCH/DELETE /users/{id}` |
-| Detalhe do usuário | `GET /users/{id}/children`, `PUT/DELETE /children/{child_id}/users/{user_id}`, `GET /users/{id}/channels`, `POST .../channels/telegram/link`, `DELETE .../channels/{channel}/token`, `DELETE .../channels/{channel}` |
-| Crianças | `GET/POST /children`, `GET/PATCH/DELETE /children/{id}`, `GET /children/{id}/users`, `GET /children/{id}/conditions`, `PUT/DELETE /children/{id}/conditions/{condition_id}` |
+| Detalhe do usuário | `GET /users/{id}/patients`, `PUT/DELETE /patients/{patient_id}/users/{user_id}`, `GET /users/{id}/channels`, `POST .../channels/telegram/link`, `DELETE .../channels/{channel}/token`, `DELETE .../channels/{channel}` |
+| Pacientes | `GET/POST /patients`, `GET/PATCH/DELETE /patients/{id}`, `GET /patients/{id}/users`, `GET /patients/{id}/conditions`, `PUT/DELETE /patients/{id}/conditions/{condition_id}` |
 | Chat direto | `POST /chat` (usuário autenticado, retomada por `conversation_id`) |
 | Chat via canal | `POST /channel-messages` com `X-Channel-API-Key`, reenvio do último payload, envio duplo concorrente, vínculo `/start TOKEN` gerado a partir de um usuário |
 | Áudio | `POST /audio/synthesize` (retorna `audio/ogg`) |

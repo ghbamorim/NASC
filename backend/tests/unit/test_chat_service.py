@@ -31,7 +31,7 @@ class FakePipeline:
 def pipeline(monkeypatch):
     FakePipeline.contexts = []
     FakePipeline.result = PipelineResult(
-        message="ok", approved=True, state={"registered_children": {"pending": []}}
+        message="ok", approved=True, state={"registered_patients": {"pending": []}}
     )
     monkeypatch.setattr(chat_module, "ChatPipeline", FakePipeline)
     return FakePipeline
@@ -51,7 +51,7 @@ async def test_new_conversation_saves_both_messages(db, pipeline):
     assert reply == "ok"
     saved = await messages(db, conversation_id, user.id)
     assert [(m.role, m.content) for m in saved] == [("user", "oi"), ("assistant", "ok")]
-    assert saved[1].pipeline_state == {"registered_children": {"pending": []}}
+    assert saved[1].pipeline_state == {"registered_patients": {"pending": []}}
     assert pipeline.contexts[0].history == []
 
 
@@ -75,7 +75,7 @@ async def test_failed_turn_keeps_previous_state(db, pipeline):
 
     assert reply == chat_module.FALLBACK_MESSAGE
     saved = await messages(db, conversation_id, user.id)
-    assert saved[-1].pipeline_state == {"registered_children": {"pending": []}}
+    assert saved[-1].pipeline_state == {"registered_patients": {"pending": []}}
 
 
 async def test_unknown_conversation(db):

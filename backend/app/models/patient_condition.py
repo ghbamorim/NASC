@@ -8,13 +8,13 @@ from app.models.clinical_condition import ClinicalCondition
 from app.models.user import User
 
 
-class ChildCondition(Base):
-    """A clinical condition associated with a child; created_at records when."""
+class PatientCondition(Base):
+    """A clinical condition associated with a patient; created_at records when."""
 
-    __tablename__ = "child_conditions"
+    __tablename__ = "patient_conditions"
 
-    child_id: Mapped[UUID] = mapped_column(
-        ForeignKey("children.id", ondelete="CASCADE"),
+    patient_id: Mapped[UUID] = mapped_column(
+        ForeignKey("patients.id", ondelete="CASCADE"),
         primary_key=True,
     )
     condition_id: Mapped[UUID] = mapped_column(

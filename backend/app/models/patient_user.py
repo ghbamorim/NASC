@@ -6,11 +6,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.models.base import Base
 
 
-class ChildUser(Base):
-    __tablename__ = "child_users"
+class PatientUser(Base):
+    __tablename__ = "patient_users"
 
-    child_id: Mapped[UUID] = mapped_column(
-        ForeignKey("children.id", ondelete="CASCADE"),
+    patient_id: Mapped[UUID] = mapped_column(
+        ForeignKey("patients.id", ondelete="CASCADE"),
         primary_key=True,
     )
     user_id: Mapped[UUID] = mapped_column(
