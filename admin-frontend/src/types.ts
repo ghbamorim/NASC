@@ -66,3 +66,9 @@ export interface ChannelMessagePayload {
   message_type: string;
   message: string;
 }
+
+export interface ChildCondition {
+  condition: ClinicalCondition;
+  created_by: User | null;
+  created_at: string;
+}

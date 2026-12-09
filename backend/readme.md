@@ -88,6 +88,12 @@ uv run python -m scripts.seed_clinical_conditions
 
 The seed only creates missing categories and codes and never overwrites existing ones. TEA and TDAH guidance summarizes public-domain NIMH publications; TOD guidance summarizes CDC and MedlinePlus; intellectual disability guidance summarizes a CC BY 4.0 BCcampus open textbook and MedlinePlus.
 
+### Child Conditions
+
+A child can be associated with one or more clinical conditions (`GET /children/{id}/conditions`, `PUT/DELETE /children/{id}/conditions/{condition_id}`, card "Condições" on the child page). Each association stores the user who made it (`created_by`) and when (`created_at`); associating an existing pair again keeps the original record. Only active conditions can be associated, and a condition associated with a child cannot be deleted.
+
+The routes are admin-only for now. Access rules live in `ChildConditionService`: an administrator manages any child and a user linked to the child manages that child's conditions, so user-facing entry points can reuse the service as is.
+
 ## Telegram Integration
 
 The Telegram integration supports:
@@ -418,6 +424,12 @@ sudo docker exec -it nasc-backend python -m scripts.bootstrap_admin
 ```
 
 The script prompts for the administrator's email and password.
+
+To create a sample child linked to the oldest administrator (it skips a child that already exists):
+
+```bash
+uv run python -m scripts.seed_children
+```
 
 Administrators and application users are stored independently in each environment's database.
 

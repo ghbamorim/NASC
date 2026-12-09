@@ -201,6 +201,102 @@ export default function Children() {
   );
 }
 
+function ChildConditions({ childId }: { childId: string }) {
+  const linked = useAsync(() => api.childConditions(childId), [childId]);
+  const all = useAsync(() => api.listConditions(), []);
+  const [selected, setSelected] = useState("");
+  const [filter, setFilter] = useState("");
+  const action = useAction();
+
+  const linkedIds = new Set((linked.data ?? []).map((c) => c.condition.id));
+  const term = filter.trim().toLowerCase();
+  const available = (all.data ?? []).filter(
+    (c) =>
+      c.is_active &&
+      !linkedIds.has(c.id) &&
+      (!term ||
+        c.name.toLowerCase().includes(term) ||
+        c.code.toLowerCase().includes(term) ||
+        (c.abbreviation ?? "").toLowerCase().includes(term)),
+  );
+
+  return (
+    <div className="card">
+      <h2>Condições</h2>
+      <p className="subtitle">PUT/DELETE /children/&#123;id&#125;/conditions/&#123;condition_id&#125;</p>
+      <ErrorBox error={linked.error || all.error || action.error} />
+      <ul className="list">
+        {(linked.data ?? []).map(({ condition: cond, created_by, created_at }) => (
+          <li key={cond.id}>
+            <span className="wrap-text">
+              <span className="mono">
+                {cond.system} {cond.code}
+              </span>{" "}
+              {cond.name}
+            </span>
+            <span className="subtitle">
+              por {created_by?.email ?? "usuário removido"} em {formatDate(created_at)}
+            </span>
+            <button
+              className="danger small"
+              disabled={action.busy}
+              onClick={() =>
+                action
+                  .run(async () => {
+                    await api.removeChildCondition(childId, cond.id);
+                    linked.reload();
+                  })
+                  .catch(() => {})
+              }
+            >
+              Desassociar
+            </button>
+          </li>
+        ))}
+        {linked.data?.length === 0 && <li className="empty">Nenhuma condição associada.</li>}
+      </ul>
+      <form
+        className="row wrap"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!selected) return;
+          action
+            .run(async () => {
+              await api.addChildCondition(childId, selected);
+              setSelected("");
+              linked.reload();
+            })
+            .catch(() => {});
+        }}
+      >
+        <input
+          className="grow"
+          placeholder="Filtrar por nome, sigla ou código"
+          value={filter}
+          onChange={(e) => {
+            setFilter(e.target.value);
+            setSelected("");
+          }}
+        />
+        <select value={selected} onChange={(e) => setSelected(e.target.value)}>
+          <option value="">
+            {available.length ? `Selecione uma condição (${available.length})...` : "Nenhuma condição encontrada"}
+          </option>
+          {available.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.system} {c.code} · {c.abbreviation ? `${c.abbreviation} · ` : ""}
+              {c.name}
+            </option>
+          ))}
+        </select>
+        <button type="submit" disabled={!selected || action.busy}>
+          Associar
+        </button>
+      </form>
+    </div>
+  );
+}
+
 export function ChildDetail({ id }: { id: string }) {
   const child = useAsync(() => api.getChild(id), [id]);
   const users = useAsync(() => api.childUsers(id), [id]);
@@ -325,6 +421,8 @@ export function ChildDetail({ id }: { id: string }) {
             </button>
           </form>
         </div>
+
+        <ChildConditions childId={id} />
       </div>
 
       {editing && (

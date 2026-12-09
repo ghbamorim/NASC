@@ -430,6 +430,12 @@ a.stat:hover {
 .list li > button {
   margin-left: auto;
 }
+/* Texto longo ocupa a linha toda e quebra, em vez de vazar do card. */
+.list li > .wrap-text {
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .list.plain li {
   border: 0;
   padding: 4px 0;

@@ -7,6 +7,7 @@ import type {
   ChannelMessageResponse,
   ChatResponse,
   Child,
+  ChildCondition,
   ClinicalCondition,
   ConditionCategory,
   User,
@@ -191,6 +192,11 @@ export const api = {
   childUsers: (id: string) => request<User[]>("GET", `/children/${id}/users`),
   linkChildUser: (childId: string, userId: string) => request("PUT", `/children/${childId}/users/${userId}`),
   unlinkChildUser: (childId: string, userId: string) => request("DELETE", `/children/${childId}/users/${userId}`),
+  childConditions: (id: string) => request<ChildCondition[]>("GET", `/children/${id}/conditions`),
+  addChildCondition: (childId: string, conditionId: string) =>
+    request<ChildCondition>("PUT", `/children/${childId}/conditions/${conditionId}`),
+  removeChildCondition: (childId: string, conditionId: string) =>
+    request("DELETE", `/children/${childId}/conditions/${conditionId}`),
 
   // Condições clínicas
   listConditions: () => request<ClinicalCondition[]>("GET", "/clinical-conditions"),
