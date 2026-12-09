@@ -24,11 +24,6 @@ ANA_BEATRIZ = ChildSeed("Ana Beatriz Souza", date(2021, 1, 10), None, "female")
 PEDRO = ChildSeed("Pedro Souza", date(2016, 12, 8), "Pepe", "male")
 
 
-def age_today(born: date) -> int:
-    today = date.today()
-    return today.year - born.year - ((today.month, today.day) < (born.month, born.day))
-
-
 def cases() -> list[Case[Conversation, Transcript, Any]]:
     return [
         Case(
