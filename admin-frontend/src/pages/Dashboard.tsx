@@ -4,7 +4,7 @@ import { Link, useAsync } from "../lib";
 export default function Dashboard() {
   const health = useAsync(() => api.health(), []);
   const users = useAsync(() => api.listUsers(), []);
-  const children = useAsync(() => api.listChildren(), []);
+  const patients = useAsync(() => api.listPatients(), []);
 
   const activeUsers = users.data?.filter((u) => u.is_active).length;
 
@@ -28,9 +28,9 @@ export default function Dashboard() {
           <strong>{users.data?.length ?? "…"}</strong>
           {activeUsers != null && <small>{activeUsers} ativos</small>}
         </Link>
-        <Link to="/children" className="stat">
-          <span>Crianças</span>
-          <strong>{children.data?.length ?? "…"}</strong>
+        <Link to="/patients" className="stat">
+          <span>Pacientes</span>
+          <strong>{patients.data?.length ?? "…"}</strong>
         </Link>
       </div>
 
@@ -42,7 +42,7 @@ export default function Dashboard() {
               <Link to="/users">Criar e gerenciar usuários</Link>
             </li>
             <li>
-              <Link to="/children">Cadastrar crianças e associar a usuários</Link>
+              <Link to="/patients">Cadastrar pacientes e associar a usuários</Link>
             </li>
             <li>
               <Link to="/chat">Chat direto (POST /chat)</Link>

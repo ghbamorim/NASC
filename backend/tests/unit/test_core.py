@@ -15,7 +15,7 @@ from app.core.settings import Settings
 from app.models.user import User
 from app.repositories.conversation import ConversationRepository
 from app.schemas.channel_messages import ChannelMessageRequest
-from app.schemas.child import ChildCreate, ChildPatch, ChildResponse
+from app.schemas.patient import PatientCreate, PatientPatch, PatientResponse
 from app.services import chat as chat_module
 from app.services.chat import ChatService
 from tests.unit.conftest import add_user
@@ -83,21 +83,21 @@ def test_channel_message_type_rules(fields):
         ChannelMessageRequest(**channel_message(**fields))
 
 
-def test_child_schemas_validate_dates_and_nulls():
+def test_patient_schemas_validate_dates_and_nulls():
     with pytest.raises(ValidationError, match="future"):
-        ChildCreate(name="A", birth_date=TOMORROW)
+        PatientCreate(name="A", birth_date=TOMORROW)
     with pytest.raises(ValidationError, match="future"):
-        ChildPatch(birth_date=TOMORROW)
+        PatientPatch(birth_date=TOMORROW)
     with pytest.raises(ValidationError, match="cannot be null"):
-        ChildPatch(name=None)
-    assert ChildPatch(birth_date=date(2020, 1, 1)).birth_date == date(2020, 1, 1)
+        PatientPatch(name=None)
+    assert PatientPatch(birth_date=date(2020, 1, 1)).birth_date == date(2020, 1, 1)
 
 
-def test_child_response_age():
+def test_patient_response_age():
     today = date.today()
     born = today.replace(year=today.year - 6)
-    child = ChildResponse(id=UUID(int=1), name="A", birth_date=born)
-    assert child.age == 6
+    patient = PatientResponse(id=UUID(int=1), name="A", birth_date=born)
+    assert patient.age == 6
 
 
 @pytest.mark.anyio

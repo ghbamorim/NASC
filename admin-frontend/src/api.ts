@@ -6,8 +6,8 @@ import type {
   ChannelMessagePayload,
   ChannelMessageResponse,
   ChatResponse,
-  Child,
-  ChildCondition,
+  Patient,
+  PatientCondition,
   ClinicalCondition,
   ConditionCategory,
   User,
@@ -175,7 +175,7 @@ export const api = {
   createUser: (data: Body) => request<User>("POST", "/users", { body: data }),
   patchUser: (id: string, data: Body) => request<User>("PATCH", `/users/${id}`, { body: data }),
   deleteUser: (id: string) => request("DELETE", `/users/${id}`),
-  userChildren: (id: string) => request<Child[]>("GET", `/users/${id}/children`),
+  userPatients: (id: string) => request<Patient[]>("GET", `/users/${id}/patients`),
 
   // Canais do usuário
   userChannels: (id: string) => request<UserChannel[]>("GET", `/users/${id}/channels`),
@@ -183,20 +183,20 @@ export const api = {
   revokeChannelTokens: (id: string, channel: string) => request("DELETE", `/users/${id}/channels/${channel}/token`),
   unlinkChannel: (id: string, channel: string) => request("DELETE", `/users/${id}/channels/${channel}`),
 
-  // Crianças
-  listChildren: () => request<Child[]>("GET", "/children"),
-  getChild: (id: string) => request<Child>("GET", `/children/${id}`),
-  createChild: (data: Body) => request<Child>("POST", "/children", { body: data }),
-  patchChild: (id: string, data: Body) => request<Child>("PATCH", `/children/${id}`, { body: data }),
-  deleteChild: (id: string) => request("DELETE", `/children/${id}`),
-  childUsers: (id: string) => request<User[]>("GET", `/children/${id}/users`),
-  linkChildUser: (childId: string, userId: string) => request("PUT", `/children/${childId}/users/${userId}`),
-  unlinkChildUser: (childId: string, userId: string) => request("DELETE", `/children/${childId}/users/${userId}`),
-  childConditions: (id: string) => request<ChildCondition[]>("GET", `/children/${id}/conditions`),
-  addChildCondition: (childId: string, conditionId: string) =>
-    request<ChildCondition>("PUT", `/children/${childId}/conditions/${conditionId}`),
-  removeChildCondition: (childId: string, conditionId: string) =>
-    request("DELETE", `/children/${childId}/conditions/${conditionId}`),
+  // Pacientes
+  listPatients: () => request<Patient[]>("GET", "/patients"),
+  getPatient: (id: string) => request<Patient>("GET", `/patients/${id}`),
+  createPatient: (data: Body) => request<Patient>("POST", "/patients", { body: data }),
+  patchPatient: (id: string, data: Body) => request<Patient>("PATCH", `/patients/${id}`, { body: data }),
+  deletePatient: (id: string) => request("DELETE", `/patients/${id}`),
+  patientUsers: (id: string) => request<User[]>("GET", `/patients/${id}/users`),
+  linkPatientUser: (patientId: string, userId: string) => request("PUT", `/patients/${patientId}/users/${userId}`),
+  unlinkPatientUser: (patientId: string, userId: string) => request("DELETE", `/patients/${patientId}/users/${userId}`),
+  patientConditions: (id: string) => request<PatientCondition[]>("GET", `/patients/${id}/conditions`),
+  addPatientCondition: (patientId: string, conditionId: string) =>
+    request<PatientCondition>("PUT", `/patients/${patientId}/conditions/${conditionId}`),
+  removePatientCondition: (patientId: string, conditionId: string) =>
+    request("DELETE", `/patients/${patientId}/conditions/${conditionId}`),
 
   // Condições clínicas
   listConditions: () => request<ClinicalCondition[]>("GET", "/clinical-conditions"),

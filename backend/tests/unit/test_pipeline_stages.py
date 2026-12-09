@@ -6,10 +6,10 @@ from uuid import uuid4
 import pytest
 from pydantic_ai.messages import ModelMessage, ModelRequest, UserPromptPart
 
-from app.capabilities.children.capability import CHILDREN
-from app.capabilities.children.rules import (
-    ChildReference,
-    ChildSelection,
+from app.capabilities.patients.capability import PATIENTS
+from app.capabilities.patients.rules import (
+    PatientReference,
+    PatientSelection,
     allowed_mentions,
     check_mentions,
     check_selection,
@@ -27,23 +27,23 @@ from app.pipeline.contracts import (
     draft_type,
 )
 from app.pipeline.orchestrator import ChatPipeline
-from tests.unit.test_children_capability import (
+from tests.unit.test_patients_capability import (
     FakeInterpreter,
     FakeJudge,
     FakeResponder,
     approve,
-    children_turn,
     context,
     draft,
     interp,
-    make_children,
+    make_patients,
+    patients_turn,
     reject,
 )
 
 
 def test_capability_turn_defaults_are_no_ops():
     turn = CapabilityTurn()
-    interpretation = interp(ChildReference.NONE)
+    interpretation = interp(PatientReference.NONE)
     message = DraftResponse(message="oi")
     payload: dict[str, Any] = {}
     turn.payload("responder", payload, None)
@@ -85,14 +85,14 @@ def test_review_decision_must_match_assessments():
 
 
 def test_check_selection_reports_unknown_and_duplicate_refs():
-    selection = ChildSelection(
-        child_reference=ChildReference.IDENTIFIED,
-        child_refs=["child_9", "child_1", "child_1"],
+    selection = PatientSelection(
+        patient_reference=PatientReference.IDENTIFIED,
+        patient_refs=["patient_9", "patient_1", "patient_1"],
     )
-    issues = check_selection(selection, make_children())
+    issues = check_selection(selection, make_patients())
     assert issues == [
-        "child_refs not registered: child_9",
-        "child_refs contains duplicates",
+        "patient_refs not registered: patient_9",
+        "patient_refs contains duplicates",
     ]
 
 
@@ -104,50 +104,50 @@ def test_history_text_skips_non_text_parts():
 
 
 def test_mentions_for_group_and_unknown_declarations():
-    children = make_children()
-    everyone = ChildSelection(child_reference=ChildReference.ALL)
-    assert allowed_mentions(everyone, children) == set(children.refs)
-    issues = check_mentions("Oi", ["child_9"], everyone, children)
-    assert issues == ["Declared children not registered: child_9"]
+    patients = make_patients()
+    everyone = PatientSelection(patient_reference=PatientReference.ALL)
+    assert allowed_mentions(everyone, patients) == set(patients.refs)
+    issues = check_mentions("Oi", ["patient_9"], everyone, patients)
+    assert issues == ["Declared children not registered: patient_9"]
 
 
 def test_single_option_is_rendered_as_bullet():
-    selection = ChildSelection(
-        child_reference=ChildReference.AMBIGUOUS, child_refs=["child_1"]
+    selection = PatientSelection(
+        patient_reference=PatientReference.AMBIGUOUS, patient_refs=["patient_1"]
     )
-    rendered = render_options("É o Pedro?", selection, make_children())
+    rendered = render_options("É o Pedro?", selection, make_patients())
     assert rendered == "É o Pedro?\n\n• Pedro Souza (Pepe), 9 anos"
 
 
-def test_children_turn_payload_state_and_response_type():
-    turn = children_turn(context())
-    identified = interp(ChildReference.IDENTIFIED, ["child_1"])
+def test_patients_turn_payload_state_and_response_type():
+    turn = patients_turn(context())
+    identified = interp(PatientReference.IDENTIFIED, ["patient_1"])
     payload: dict[str, Any] = {}
     turn.payload("responder", payload, identified)
-    assert [c["ref"] for c in payload["registered_children"]] == turn.children.refs
+    assert [c["ref"] for c in payload["registered_patients"]] == turn.patients.refs
     assert payload["pending_clarification"] is None
 
     assert turn.state(identified, draft("Oi")) is None
-    assert turn.response_type(identified, draft("O Pedro", ["child_1"])) == (
-        "child_context"
+    assert turn.response_type(identified, draft("O Pedro", ["patient_1"])) == (
+        "patient_context"
     )
     assert turn.response_type(identified, draft("Oi")) is None
 
 
 @pytest.mark.anyio
-async def test_start_turn_restores_known_pending_children(db, monkeypatch):
-    children = make_children()
+async def test_start_turn_restores_known_pending_patients(db, monkeypatch):
+    patients = make_patients()
 
-    async def list_children(*_: Any) -> Any:
-        return children
+    async def list_patients(*_: Any) -> Any:
+        return patients
 
     monkeypatch.setattr(
-        "app.capabilities.children.capability.list_children", list_children
+        "app.capabilities.patients.capability.list_patients", list_patients
     )
-    state = {"pending": [str(children.ids["child_2"]), str(uuid4())]}
-    turn = await CHILDREN.start_turn(db, uuid4(), state)
-    assert turn.pending_refs == ["child_2"]
-    assert (await CHILDREN.start_turn(db, uuid4(), None)).pending_refs == []
+    state = {"pending": [str(patients.ids["patient_2"]), str(uuid4())]}
+    turn = await PATIENTS.start_turn(db, uuid4(), state)
+    assert turn.pending_refs == ["patient_2"]
+    assert (await PATIENTS.start_turn(db, uuid4(), None)).pending_refs == []
 
 
 def test_pipeline_requires_positive_attempts():
@@ -158,7 +158,7 @@ def test_pipeline_requires_positive_attempts():
 @pytest.mark.anyio
 async def test_pipeline_rejects_invalid_interpretation_and_retries_response():
     interpreter = FakeInterpreter(
-        interp(ChildReference.IDENTIFIED, []), interp(ChildReference.NONE)
+        interp(PatientReference.IDENTIFIED, []), interp(PatientReference.NONE)
     )
     pipeline = ChatPipeline(
         interpreter,
@@ -189,7 +189,7 @@ class FakeAgent:
 @pytest.mark.anyio
 async def test_llm_stages_send_payloads_built_by_code(monkeypatch):
     ctx = context("Oi")
-    interpretation = interp(ChildReference.NONE)
+    interpretation = interp(PatientReference.NONE)
     review = approve()
     agents = {
         "interpreter_agent": FakeAgent(interpretation),
@@ -211,4 +211,4 @@ async def test_llm_stages_send_payloads_built_by_code(monkeypatch):
     assert payload["final_message"] == "Olá"
     assert kwargs["message_history"] == []
     responder_kwargs = agents["responder_agent"].calls[0][1]
-    assert "mentioned_child_refs" in responder_kwargs["output_type"].model_fields
+    assert "mentioned_patient_refs" in responder_kwargs["output_type"].model_fields

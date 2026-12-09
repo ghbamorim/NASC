@@ -1,6 +1,6 @@
 """Extension point of the chat pipeline.
 
-A capability (registered children, and future ones) plugs into every stage through
+A capability (registered patients, and future ones) plugs into every stage through
 these hooks. The pipeline core never knows what a capability is about: it only calls
 the hooks of the registered capabilities, in registration order.
 """

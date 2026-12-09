@@ -6,7 +6,7 @@ from app.schemas.clinical_condition import ClinicalConditionResponse
 from app.schemas.user import UserResponse
 
 
-class ChildConditionResponse(BaseModel):
+class PatientConditionResponse(BaseModel):
     condition: ClinicalConditionResponse
     created_by: UserResponse | None
     created_at: datetime

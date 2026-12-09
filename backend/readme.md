@@ -12,21 +12,21 @@ NASC is an AI-powered support assistant for parents and caregivers of autistic c
 - Docker and GitHub Actions
 - FFmpeg (audio conversion)
 
-## Child Registration
+## Patient Registration
 
-Children are registered and managed exclusively by administrators through the FastAPI Swagger UI (`/docs`).
+Patients are registered and managed exclusively by administrators through the FastAPI Swagger UI (`/docs`).
 
-### Child Data
+### Patient Data
 
 | Field        | Required | Description                                          |
 | ------------ | -------- | ---------------------------------------------------- |
-| `name`       | Yes      | Child's name, up to 255 characters                   |
+| `name`       | Yes      | Patient's name, up to 255 characters                 |
 | `birth_date` | Yes      | Date of birth, which cannot be in the future         |
 | `nickname`   | No       | Nickname, up to 100 characters                       |
 | `sex`        | No       | `male` or `female`                                   |
 | `race_color` | No       | `white`, `black`, `brown`, `yellow`, or `indigenous` |
 
-Each child has a unique UUID and automatically managed creation and update timestamps.
+Each patient has a unique UUID and automatically managed creation and update timestamps.
 
 Names do not need to be unique. Age is calculated from the date of birth rather than stored in the database.
 
@@ -34,28 +34,28 @@ Optional demographic information must be provided by caregivers and must not be 
 
 ### Caregiver Associations
 
-Children and users have a many-to-many relationship:
+Patients and users have a many-to-many relationship:
 
-- A child can be associated with multiple caregivers.
-- A caregiver can be associated with multiple children.
+- A patient can be associated with multiple caregivers.
+- A caregiver can be associated with multiple patients.
 - Duplicate associations are prevented by database constraints.
-- Removing an association does not delete the child or the user.
-- Deleting a child or user automatically removes their associations.
+- Removing an association does not delete the patient or the user.
+- Deleting a patient or user automatically removes their associations.
 
 ### Administrative Endpoints
 
-| Method | Endpoint                               | Description                    |
-| ------ | -------------------------------------- | ------------------------------ |
-| POST   | `/children`                            | Register a child               |
-| GET    | `/children`                            | List children                  |
-| GET    | `/children/{child_id}`                 | Retrieve a child               |
-| PUT    | `/children/{child_id}`                 | Update a child                 |
-| PATCH  | `/children/{child_id}`                 | Partially update a child       |
-| DELETE | `/children/{child_id}`                 | Delete a child                 |
-| PUT    | `/children/{child_id}/users/{user_id}` | Associate a caregiver          |
-| DELETE | `/children/{child_id}/users/{user_id}` | Remove a caregiver association |
-| GET    | `/children/{child_id}/users`           | List associated caregivers     |
-| GET    | `/users/{user_id}/children`            | List associated children       |
+| Method | Endpoint                                 | Description                    |
+| ------ | ---------------------------------------- | ------------------------------ |
+| POST   | `/patients`                              | Register a patient             |
+| GET    | `/patients`                              | List patients                  |
+| GET    | `/patients/{patient_id}`                 | Retrieve a patient             |
+| PUT    | `/patients/{patient_id}`                 | Update a patient               |
+| PATCH  | `/patients/{patient_id}`                 | Partially update a patient     |
+| DELETE | `/patients/{patient_id}`                 | Delete a patient               |
+| PUT    | `/patients/{patient_id}/users/{user_id}` | Associate a caregiver          |
+| DELETE | `/patients/{patient_id}/users/{user_id}` | Remove a caregiver association |
+| GET    | `/patients/{patient_id}/users`           | List associated caregivers     |
+| GET    | `/users/{user_id}/patients`              | List associated patients       |
 
 All endpoints require administrator authentication.
 
@@ -63,20 +63,20 @@ All endpoints require administrator authentication.
 
 1. Access the Swagger UI of the corresponding environment.
 2. Authenticate as an administrator using `POST /auth`.
-3. Register a child using `POST /children`.
+3. Register a patient using `POST /patients`.
 4. Retrieve existing users using `GET /users`.
-5. Associate caregivers using `PUT /children/{child_id}/users/{user_id}`.
+5. Associate caregivers using `PUT /patients/{patient_id}/users/{user_id}`.
 6. Verify the associations using the corresponding GET endpoints.
 
-Child records and caregiver associations are stored independently in each environment's database.
+Patient records and caregiver associations are stored independently in each environment's database.
 
-Child registration is currently administrative only. Child profiles, conversation context integration, and registration through Telegram are outside the scope of this implementation.
+Patient registration is currently administrative only. Patient profiles, conversation context integration, and registration through Telegram are outside the scope of this implementation.
 
 ## Clinical Conditions
 
 Administrators maintain a catalog of clinical conditions (`/clinical-conditions`, admin page "Condições"). Each row is one code of one classification (`system` and `code`, unique together), with name, abbreviation, category, active flag, and a `guidance` field: reference text written for the language model, with its `guidance_source`.
 
-The same condition in CID-10 and CID-11 is two rows, so a child can be linked to the code each external system uses. The code system is stored as text and validated in code, so a new classification (such as a future CID-12) needs no migration.
+The same condition in CID-10 and CID-11 is two rows, so a patient can be linked to the code each external system uses. The code system is stored as text and validated in code, so a new classification (such as a future CID-12) needs no migration.
 
 Categories live in their own table, managed under `/clinical-conditions/categories`. A category in use by a condition cannot be deleted.
 
@@ -88,11 +88,11 @@ uv run python -m scripts.seed_clinical_conditions
 
 The seed only creates missing categories and codes and never overwrites existing ones. TEA and TDAH guidance summarizes public-domain NIMH publications; TOD guidance summarizes CDC and MedlinePlus; intellectual disability guidance summarizes a CC BY 4.0 BCcampus open textbook and MedlinePlus.
 
-### Child Conditions
+### Patient Conditions
 
-A child can be associated with one or more clinical conditions (`GET /children/{id}/conditions`, `PUT/DELETE /children/{id}/conditions/{condition_id}`, card "Condições" on the child page). Each association stores the user who made it (`created_by`) and when (`created_at`); associating an existing pair again keeps the original record. Only active conditions can be associated, and a condition associated with a child cannot be deleted.
+A patient can be associated with one or more clinical conditions (`GET /patients/{id}/conditions`, `PUT/DELETE /patients/{id}/conditions/{condition_id}`, card "Condições" on the patient page). Each association stores the user who made it (`created_by`) and when (`created_at`); associating an existing pair again keeps the original record. Only active conditions can be associated, and a condition associated with a patient cannot be deleted.
 
-The routes are admin-only for now. Access rules live in `ChildConditionService`: an administrator manages any child and a user linked to the child manages that child's conditions, so user-facing entry points can reuse the service as is.
+The routes are admin-only for now. Access rules live in `PatientConditionService`: an administrator manages any patient and a user linked to the patient manages that patient's conditions, so user-facing entry points can reuse the service as is.
 
 ## Telegram Integration
 
@@ -425,10 +425,10 @@ sudo docker exec -it nasc-backend python -m scripts.bootstrap_admin
 
 The script prompts for the administrator's email and password.
 
-To create a sample child linked to the oldest administrator (it skips a child that already exists):
+To create a sample patient linked to the oldest administrator (it skips a patient that already exists):
 
 ```bash
-uv run python -m scripts.seed_children
+uv run python -m scripts.seed_patients
 ```
 
 Administrators and application users are stored independently in each environment's database.
@@ -523,9 +523,9 @@ An aggregate cost assessment should be completed before provisioning production.
 - [x] Telegram voice response implementation.
 - [ ] Voice response deployment and functional validation in development.
 - [ ] Voice response promotion and validation in testing.
-- [x] Administrative child registration and caregiver association implementation.
-- [ ] Child registration deployment and functional validation in development.
-- [ ] Child registration promotion and validation in testing.
+- [x] Administrative patient registration and caregiver association implementation.
+- [ ] Patient registration deployment and functional validation in development.
+- [ ] Patient registration promotion and validation in testing.
 - [ ] Dedicated least-privilege credentials for routine remote access.
 - [ ] Production security and infrastructure configuration review.
 - [ ] Production provisioning.

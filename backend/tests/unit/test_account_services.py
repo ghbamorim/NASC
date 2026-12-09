@@ -8,11 +8,11 @@ from app.repositories.channel_conversation import ChannelConversationRepository
 from app.repositories.channel_link_token import ChannelLinkTokenRepository
 from app.repositories.channel_user import ChannelUserRepository
 from app.repositories.conversation import ConversationRepository
-from app.schemas.child import ChildCreate, ChildPatch, ChildUpdate
+from app.schemas.patient import PatientCreate, PatientPatch, PatientUpdate
 from app.schemas.user import UserCreate, UserPatch
 from app.services.channel_link_token import ChannelLinkTokenService
 from app.services.channel_user import ChannelUserService
-from app.services.child import ChildService
+from app.services.patient import PatientService
 from app.services.user import UserService
 from tests.unit.conftest import add_user
 
@@ -37,69 +37,69 @@ async def test_user_service(db):
         await service.get_user_by_email("a@example.com")
 
 
-async def new_child(service: ChildService, nickname: str | None = None):
-    return await service.create_child(
-        ChildCreate(name="Ana", birth_date=date(2020, 1, 1), nickname=nickname)
+async def new_patient(service: PatientService, nickname: str | None = None):
+    return await service.create_patient(
+        PatientCreate(name="Ana", birth_date=date(2020, 1, 1), nickname=nickname)
     )
 
 
-async def test_child_service_crud_and_links(db):
-    service = ChildService(db)
+async def test_patient_service_crud_and_links(db):
+    service = PatientService(db)
     user = await add_user(db)
-    child = await new_child(service, "Aninha")
+    patient = await new_patient(service, "Aninha")
 
-    assert await service.get_child(child.id) is child
-    assert await service.get_children() == [child]
+    assert await service.get_patient(patient.id) is patient
+    assert await service.get_patients() == [patient]
 
-    link = await service.link_user(child.id, user.id)
-    assert await service.link_user(child.id, user.id) is link
-    assert await service.get_users_by_child(child.id) == [user]
-    assert await service.get_children_by_user(user.id) == [child]
+    link = await service.link_user(patient.id, user.id)
+    assert await service.link_user(patient.id, user.id) is link
+    assert await service.get_users_by_patient(patient.id) == [user]
+    assert await service.get_patients_by_user(user.id) == [patient]
 
-    await service.update_child(child.id, ChildPatch(name="Ana Clara"))
-    await service.update_child(child.id, ChildPatch(nickname="Cacá"))
-    await service.update_child(
-        child.id, ChildUpdate(name="Ana Clara", birth_date=date(2020, 1, 1))
+    await service.update_patient(patient.id, PatientPatch(name="Ana Clara"))
+    await service.update_patient(patient.id, PatientPatch(nickname="Cacá"))
+    await service.update_patient(
+        patient.id, PatientUpdate(name="Ana Clara", birth_date=date(2020, 1, 1))
     )
-    assert child.nickname is None
+    assert patient.nickname is None
 
-    await service.unlink_user(child.id, user.id)
-    assert await service.get_children_by_user(user.id) == []
+    await service.unlink_user(patient.id, user.id)
+    assert await service.get_patients_by_user(user.id) == []
 
-    await service.delete_child(child.id)
+    await service.delete_patient(patient.id)
     await db.flush()
     with pytest.raises(NotFoundError):
-        await service.get_child(child.id)
+        await service.get_patient(patient.id)
 
 
-async def test_child_service_rejects_duplicate_nickname_for_a_user(db):
-    service = ChildService(db)
+async def test_patient_service_rejects_duplicate_nickname_for_a_user(db):
+    service = PatientService(db)
     user = await add_user(db)
-    first = await new_child(service, "Aninha")
-    second = await new_child(service, " ANINHA ")
-    third = await new_child(service, "Bia")
+    first = await new_patient(service, "Aninha")
+    second = await new_patient(service, " ANINHA ")
+    third = await new_patient(service, "Bia")
     await service.link_user(first.id, user.id)
     await service.link_user(third.id, user.id)
 
     with pytest.raises(ConflictError):
         await service.link_user(second.id, user.id)
     with pytest.raises(ConflictError):
-        await service.update_child(third.id, ChildPatch(nickname="aninha"))
+        await service.update_patient(third.id, PatientPatch(nickname="aninha"))
 
 
-async def test_child_service_missing_records(db):
-    service = ChildService(db)
-    child = await new_child(service)
+async def test_patient_service_missing_records(db):
+    service = PatientService(db)
+    patient = await new_patient(service)
     with pytest.raises(NotFoundError):
         await service.link_user(uuid4(), uuid4())
     with pytest.raises(NotFoundError):
-        await service.link_user(child.id, uuid4())
+        await service.link_user(patient.id, uuid4())
     with pytest.raises(NotFoundError):
-        await service.unlink_user(child.id, uuid4())
+        await service.unlink_user(patient.id, uuid4())
     with pytest.raises(NotFoundError):
-        await service.get_users_by_child(uuid4())
+        await service.get_users_by_patient(uuid4())
     with pytest.raises(NotFoundError):
-        await service.get_children_by_user(uuid4())
+        await service.get_patients_by_user(uuid4())
 
 
 async def test_link_token_generate_and_consume(db):

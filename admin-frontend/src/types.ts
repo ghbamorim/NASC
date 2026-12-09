@@ -9,7 +9,7 @@ export interface User {
 export type Sex = "male" | "female";
 export type RaceColor = "white" | "black" | "brown" | "yellow" | "indigenous";
 
-export interface Child {
+export interface Patient {
   id: string;
   name: string;
   nickname: string | null;
@@ -67,7 +67,7 @@ export interface ChannelMessagePayload {
   message: string;
 }
 
-export interface ChildCondition {
+export interface PatientCondition {
   condition: ClinicalCondition;
   created_by: User | null;
   created_at: string;

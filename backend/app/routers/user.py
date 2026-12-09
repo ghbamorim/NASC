@@ -4,9 +4,9 @@ from fastapi import APIRouter, Response, status
 
 from app.core.auth import CurrentAdminUser
 from app.core.dependencies.database import DbSession
-from app.schemas.child import ChildResponse
+from app.schemas.patient import PatientResponse
 from app.schemas.user import UserCreate, UserPatch, UserResponse, UserUpdate
-from app.services.child import ChildService
+from app.services.patient import PatientService
 from app.services.user import UserService
 
 router = APIRouter(prefix="/users", tags=["Users"])
@@ -56,9 +56,9 @@ async def delete_user(user_id: UUID, db: DbSession, _: CurrentAdminUser) -> Resp
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.get("/{user_id}/children", response_model=list[ChildResponse])
-async def get_children_by_user(
+@router.get("/{user_id}/patients", response_model=list[PatientResponse])
+async def get_patients_by_user(
     user_id: UUID, db: DbSession, _: CurrentAdminUser
-) -> list[ChildResponse]:
-    children = await ChildService(db).get_children_by_user(user_id)
-    return [ChildResponse.model_validate(child) for child in children]
+) -> list[PatientResponse]:
+    patients = await PatientService(db).get_patients_by_user(user_id)
+    return [PatientResponse.model_validate(patient) for patient in patients]
