@@ -133,6 +133,16 @@ export const api = {
   linkChildUser: (childId, userId) => request("PUT", `/children/${childId}/users/${userId}`),
   unlinkChildUser: (childId, userId) => request("DELETE", `/children/${childId}/users/${userId}`),
 
+  // Condições clínicas
+  listConditions: () => request("GET", "/clinical-conditions"),
+  createCondition: (data) => request("POST", "/clinical-conditions", { body: data }),
+  updateCondition: (id, data) => request("PUT", `/clinical-conditions/${id}`, { body: data }),
+  deleteCondition: (id) => request("DELETE", `/clinical-conditions/${id}`),
+  listCategories: () => request("GET", "/clinical-conditions/categories"),
+  createCategory: (data) => request("POST", "/clinical-conditions/categories", { body: data }),
+  updateCategory: (id, data) => request("PUT", `/clinical-conditions/categories/${id}`, { body: data }),
+  deleteCategory: (id) => request("DELETE", `/clinical-conditions/categories/${id}`),
+
   // Chat
   chat: (message, conversationId) =>
     raw("POST", "/chat", { body: { message, conversation_id: conversationId ?? null } }),
