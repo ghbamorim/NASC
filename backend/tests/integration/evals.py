@@ -19,6 +19,8 @@ class PatientSeed:
     birth_date: date
     nickname: str | None = None
     sex: str | None = None
+    relationship: str = "child"
+    """The user's relationship to the patient; self means the user is the patient."""
 
 
 type MotherFactory = Callable[[list[PatientSeed]], Awaitable[AsyncClient]]
