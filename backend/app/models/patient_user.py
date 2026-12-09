@@ -30,14 +30,12 @@ class PatientUser(Base):
             "user_id",
             unique=True,
             postgresql_where=SELF_ONLY,
-            sqlite_where=SELF_ONLY,
         ),
         Index(
             "uq_patient_users_self_patient",
             "patient_id",
             unique=True,
             postgresql_where=SELF_ONLY,
-            sqlite_where=SELF_ONLY,
         ),
     )
 
