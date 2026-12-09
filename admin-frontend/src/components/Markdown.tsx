@@ -1,9 +1,11 @@
 // Renderização mínima de markdown (mesmo subconjunto do simulador original):
 // **negrito**, *itálico*, `código`, blocos ```, títulos # e listas -/*.
 
-function inline(text, keyPrefix) {
+import type { ReactNode } from "react";
+
+function inline(text: string, keyPrefix: string | number) {
   const pattern = /(\*\*[^*\n]+\*\*|`[^`\n]+`|\*[^*\n]+\*)/g;
-  const out = [];
+  const out: ReactNode[] = [];
   let position = 0;
   let i = 0;
   for (const match of text.matchAll(pattern)) {
@@ -19,9 +21,10 @@ function inline(text, keyPrefix) {
   return out;
 }
 
-export default function Markdown({ text }) {
-  const blocks = [];
-  let code = null;
+export default function Markdown({ text }: { text: string }) {
+  const blocks: ReactNode[] = [];
+  // Atualizado dentro do forEach: a asserÃ§Ã£o evita que o TS estreite para null.
+  let code = null as string[] | null;
   text.split("\n").forEach((line, index) => {
     if (line.startsWith("```")) {
       if (code) {

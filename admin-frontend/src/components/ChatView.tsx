@@ -1,16 +1,35 @@
-import { useEffect, useRef, useState } from "react";
-import Markdown from "./Markdown.jsx";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import Markdown from "./Markdown";
 
-const time = (d) => d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+const time = (d: Date) => d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
-/**
- * Lista de mensagens + compositor, no estilo do simulador original.
- * messages: [{ id, role: "user"|"assistant"|"notice", text, failed?, at, audioUrl? }]
- */
-export default function ChatView({ messages, busy, onSend, extraActions, placeholder }) {
+export type MessageRole = "user" | "assistant" | "notice";
+
+export interface ChatMessage {
+  id: string;
+  role: MessageRole;
+  text: string;
+  at: Date;
+  failed?: boolean;
+  meta?: string;
+  audioUrl?: string;
+  responseType?: string;
+  conversationId?: string;
+}
+
+interface ChatViewProps {
+  messages: ChatMessage[];
+  busy: boolean;
+  onSend: (text: string) => void;
+  extraActions?: (draft: string, clear: () => void) => ReactNode;
+  placeholder?: string;
+}
+
+/** Lista de mensagens + compositor, no estilo do simulador original. */
+export default function ChatView({ messages, busy, onSend, extraActions, placeholder }: ChatViewProps) {
   const [draft, setDraft] = useState("");
-  const listRef = useRef(null);
-  const inputRef = useRef(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     const el = listRef.current;
@@ -107,7 +126,7 @@ export default function ChatView({ messages, busy, onSend, extraActions, placeho
 }
 
 let seq = 0;
-export function makeMessage(role, text, extra = {}) {
+export function makeMessage(role: MessageRole, text: string, extra: Partial<ChatMessage> = {}): ChatMessage {
   seq += 1;
   return { id: `${Date.now()}-${seq}`, role, text, at: new Date(), ...extra };
 }

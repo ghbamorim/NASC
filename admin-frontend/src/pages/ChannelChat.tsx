@@ -1,7 +1,8 @@
-import { useState } from "react";
-import { api, describeError } from "../api.js";
-import ChatView, { makeMessage } from "../components/ChatView.jsx";
-import { useAsync, useSession } from "../lib.jsx";
+import { useState, type ChangeEvent } from "react";
+import { api, describeError } from "../api";
+import ChatView, { makeMessage, type ChatMessage } from "../components/ChatView";
+import { useAsync, useSession, type ChannelChatConfig } from "../lib";
+import type { ChannelMessagePayload } from "../types";
 
 const newMessageId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
@@ -17,14 +18,15 @@ export default function ChannelChat() {
   const [busy, setBusy] = useState(false);
   const [showConfig, setShowConfig] = useState(true);
   const [linkUserId, setLinkUserId] = useState("");
-  const [linkError, setLinkError] = useState(null);
+  const [linkError, setLinkError] = useState<string | null>(null);
   const users = useAsync(() => api.listUsers(), []);
 
   const cfg = state.config;
-  const setCfg = (key) => (e) => setState((s) => ({ ...s, config: { ...s.config, [key]: e.target.value } }));
-  const push = (...msgs) => setState((s) => ({ ...s, messages: [...s.messages, ...msgs] }));
+  const setCfg = (key: keyof ChannelChatConfig) => (e: ChangeEvent<HTMLInputElement>) =>
+    setState((s) => ({ ...s, config: { ...s.config, [key]: e.target.value } }));
+  const push = (...msgs: ChatMessage[]) => setState((s) => ({ ...s, messages: [...s.messages, ...msgs] }));
 
-  function buildPayload(text) {
+  function buildPayload(text: string): ChannelMessagePayload {
     return {
       channel: "telegram",
       external_user_id: cfg.externalUser.trim(),
@@ -36,7 +38,7 @@ export default function ChannelChat() {
     };
   }
 
-  async function send(text, { count = 1, replay = false } = {}) {
+  async function send(text: string, { count = 1, replay = false } = {}) {
     if (busy) return;
     const body = replay ? state.lastPayload : buildPayload(text);
     const key = channelKey.trim();
@@ -72,7 +74,7 @@ export default function ChannelChat() {
     }
   }
 
-  async function speak(message) {
+  async function speak(message: ChatMessage) {
     const result = await api.synthesize(message.text, channelKey.trim());
     if (!result.ok) {
       push(makeMessage("notice", `Falha ao sintetizar: HTTP ${result.status} ${describeError(result.data)}`));
@@ -89,7 +91,7 @@ export default function ChannelChat() {
       const token = new URL(link.link).searchParams.get("start");
       await send(`/start ${token}`);
     } catch (error) {
-      setLinkError(error.message);
+      setLinkError((error as Error).message);
     }
   }
 

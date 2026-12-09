@@ -1,11 +1,22 @@
-import { useMemo, useState } from "react";
-import { api } from "../api.js";
-import { ErrorBox, Modal, useAction, useAsync } from "../lib.jsx";
+import { useMemo, useState, type ChangeEvent } from "react";
+import { api } from "../api";
+import { ErrorBox, Modal, useAction, useAsync } from "../lib";
+import type { ClinicalCondition, ConditionCategory } from "../types";
 
 const CODE_SYSTEMS = ["CID-10", "CID-11"];
-const nullIfBlank = (v) => (v.trim() === "" ? null : v.trim());
+const nullIfBlank = (v: string) => (v.trim() === "" ? null : v.trim());
 
-function ConditionForm({ initial, categories, onSubmit, onCancel, onDelete }) {
+type ConditionData = Omit<ClinicalCondition, "id">;
+
+interface ConditionFormProps {
+  initial: ClinicalCondition | null;
+  categories: ConditionCategory[];
+  onSubmit: (data: ConditionData) => Promise<void>;
+  onCancel: () => void;
+  onDelete?: () => Promise<void>;
+}
+
+function ConditionForm({ initial, categories, onSubmit, onCancel, onDelete }: ConditionFormProps) {
   const [form, setForm] = useState(() => ({
     system: initial?.system ?? CODE_SYSTEMS[0],
     code: initial?.code ?? "",
@@ -17,14 +28,17 @@ function ConditionForm({ initial, categories, onSubmit, onCancel, onDelete }) {
     is_active: initial?.is_active ?? true,
   }));
   const { busy, error, run } = useAction();
-  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  type TextField = Exclude<keyof typeof form, "is_active">;
+  const set =
+    (key: TextField) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+      setForm((f) => ({ ...f, [key]: e.target.value }));
 
   return (
     <form
       className="form"
       onSubmit={async (e) => {
         e.preventDefault();
-        const data = {
+        const data: ConditionData = {
           ...form,
           code: form.code.trim(),
           name: form.name.trim(),
@@ -92,7 +106,7 @@ function ConditionForm({ initial, categories, onSubmit, onCancel, onDelete }) {
             className="danger"
             disabled={busy}
             onClick={() => {
-              if (window.confirm(`Excluir ${initial.system} ${initial.code}? Esta ação não pode ser desfeita.`)) {
+              if (window.confirm(`Excluir ${initial?.system} ${initial?.code}? Esta ação não pode ser desfeita.`)) {
                 run(onDelete).catch(() => {});
               }
             }}
@@ -111,11 +125,16 @@ function ConditionForm({ initial, categories, onSubmit, onCancel, onDelete }) {
   );
 }
 
-function Categories({ categories, onChange }) {
+interface CategoriesProps {
+  categories: ConditionCategory[];
+  onChange: () => void;
+}
+
+function Categories({ categories, onChange }: CategoriesProps) {
   const [draft, setDraft] = useState({ slug: "", name: "" });
-  const [editing, setEditing] = useState(null);
+  const [editing, setEditing] = useState<ConditionCategory | null>(null);
   const { busy, error, run } = useAction();
-  const act = (fn) =>
+  const act = (fn: () => Promise<unknown>) =>
     run(async () => {
       await fn();
       onChange();
@@ -195,7 +214,7 @@ export default function Conditions() {
   const conditions = useAsync(() => api.listConditions(), []);
   const categories = useAsync(() => api.listCategories(), []);
   // null: fechado; {}: nova condição; objeto: edição.
-  const [editing, setEditing] = useState(null);
+  const [editing, setEditing] = useState<Partial<ClinicalCondition> | null>(null);
   const [managingCategories, setManagingCategories] = useState(false);
   const [filter, setFilter] = useState("");
 
@@ -283,7 +302,7 @@ export default function Conditions() {
       {editing && (
         <Modal title={editing.id ? "Editar condição" : "Nova condição"} onClose={close}>
           <ConditionForm
-            initial={editing.id ? editing : null}
+            initial={editing.id ? (editing as ClinicalCondition) : null}
             categories={categories.data ?? []}
             onCancel={close}
             onSubmit={async (data) => {
@@ -292,11 +311,12 @@ export default function Conditions() {
               saved();
             }}
             onDelete={
-              editing.id &&
-              (async () => {
-                await api.deleteCondition(editing.id);
-                saved();
-              })
+              editing.id
+                ? async () => {
+                    await api.deleteCondition(editing.id!);
+                    saved();
+                  }
+                : undefined
             }
           />
         </Modal>
