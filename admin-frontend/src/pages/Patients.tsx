@@ -1,6 +1,6 @@
 import { useMemo, useState, type ChangeEvent } from "react";
 import { api } from "../api";
-import type { Child } from "../types";
+import type { Patient } from "../types";
 import {
   ageFrom,
   CopyButton,
@@ -17,19 +17,19 @@ import {
 } from "../lib";
 
 const FIELDS = ["name", "birth_date", "nickname", "sex", "race_color"] as const;
-type ChildField = (typeof FIELDS)[number];
-type ChildData = Partial<Record<ChildField, string | null>>;
+type PatientField = (typeof FIELDS)[number];
+type PatientData = Partial<Record<PatientField, string | null>>;
 const today = () => new Date().toISOString().slice(0, 10);
 
-interface ChildFormProps {
-  initial?: Child;
-  onSubmit: (data: ChildData) => Promise<void>;
+interface PatientFormProps {
+  initial?: Patient;
+  onSubmit: (data: PatientData) => Promise<void>;
   onCancel?: () => void;
   submitLabel: string;
 }
 
-export function ChildForm({ initial, onSubmit, onCancel, submitLabel }: ChildFormProps) {
-  const [form, setForm] = useState<Record<ChildField, string>>(() => ({
+export function PatientForm({ initial, onSubmit, onCancel, submitLabel }: PatientFormProps) {
+  const [form, setForm] = useState<Record<PatientField, string>>(() => ({
     name: initial?.name ?? "",
     birth_date: initial?.birth_date ?? "",
     nickname: initial?.nickname ?? "",
@@ -37,7 +37,7 @@ export function ChildForm({ initial, onSubmit, onCancel, submitLabel }: ChildFor
     race_color: initial?.race_color ?? "",
   }));
   const { busy, error, run } = useAction();
-  const set = (key: ChildField) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+  const set = (key: PatientField) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm((f) => ({ ...f, [key]: e.target.value }));
 
   return (
@@ -45,7 +45,7 @@ export function ChildForm({ initial, onSubmit, onCancel, submitLabel }: ChildFor
       className="form"
       onSubmit={async (e) => {
         e.preventDefault();
-        const normalized: ChildData = Object.fromEntries(FIELDS.map((k) => [k, form[k].trim() || null]));
+        const normalized: PatientData = Object.fromEntries(FIELDS.map((k) => [k, form[k].trim() || null]));
         let data = normalized;
         if (initial) {
           // PATCH: envia só o que mudou.
@@ -105,14 +105,14 @@ export function ChildForm({ initial, onSubmit, onCancel, submitLabel }: ChildFor
   );
 }
 
-export default function Children() {
-  const children = useAsync(() => api.listChildren(), []);
+export default function Patients() {
+  const patients = useAsync(() => api.listPatients(), []);
   const [creating, setCreating] = useState(false);
   const [filter, setFilter] = useState("");
 
   const visible = useMemo(() => {
     const term = filter.trim().toLowerCase();
-    return (children.data ?? [])
+    return (patients.data ?? [])
       .filter(
         (c) =>
           !term ||
@@ -121,26 +121,26 @@ export default function Children() {
           c.id.includes(term),
       )
       .sort((a, b) => a.name.localeCompare(b.name));
-  }, [children.data, filter]);
+  }, [patients.data, filter]);
 
   return (
     <section className="page">
       <header className="page-head">
         <div>
-          <h1>Crianças</h1>
-          <p className="subtitle">GET/POST /children</p>
+          <h1>Pacientes</h1>
+          <p className="subtitle">GET/POST /patients</p>
         </div>
         <div className="row">
           <input className="search" placeholder="Filtrar por nome, apelido ou ID" value={filter} onChange={(e) => setFilter(e.target.value)} />
-          <button className="secondary" onClick={children.reload}>
+          <button className="secondary" onClick={patients.reload}>
             Atualizar
           </button>
-          <button onClick={() => setCreating(true)}>Nova criança</button>
+          <button onClick={() => setCreating(true)}>Novo paciente</button>
         </div>
       </header>
 
-      <ErrorBox error={children.error} />
-      {children.loading && !children.data ? (
+      <ErrorBox error={patients.error} />
+      {patients.loading && !patients.data ? (
         <p className="subtitle">Carregando...</p>
       ) : (
         <table className="table">
@@ -157,9 +157,9 @@ export default function Children() {
           </thead>
           <tbody>
             {visible.map((c) => (
-              <tr key={c.id} className="clickable" onClick={() => navigate(`/children/${c.id}`)}>
+              <tr key={c.id} className="clickable" onClick={() => navigate(`/patients/${c.id}`)}>
                 <td>
-                  <Link to={`/children/${c.id}`} onClick={(e) => e.stopPropagation()}>
+                  <Link to={`/patients/${c.id}`} onClick={(e) => e.stopPropagation()}>
                     {c.name}
                   </Link>
                 </td>
@@ -176,7 +176,7 @@ export default function Children() {
             {visible.length === 0 && (
               <tr>
                 <td colSpan={7} className="empty">
-                  Nenhuma criança encontrada.
+                  Nenhum paciente encontrado.
                 </td>
               </tr>
             )}
@@ -185,14 +185,14 @@ export default function Children() {
       )}
 
       {creating && (
-        <Modal title="Nova criança" onClose={() => setCreating(false)}>
-          <ChildForm
+        <Modal title="Novo paciente" onClose={() => setCreating(false)}>
+          <PatientForm
             submitLabel="Criar"
             onCancel={() => setCreating(false)}
             onSubmit={async (data) => {
-              const child = await api.createChild(data);
+              const patient = await api.createPatient(data);
               setCreating(false);
-              navigate(`/children/${child.id}`);
+              navigate(`/patients/${patient.id}`);
             }}
           />
         </Modal>
@@ -201,8 +201,8 @@ export default function Children() {
   );
 }
 
-function ChildConditions({ childId }: { childId: string }) {
-  const linked = useAsync(() => api.childConditions(childId), [childId]);
+function PatientConditions({ patientId }: { patientId: string }) {
+  const linked = useAsync(() => api.patientConditions(patientId), [patientId]);
   const all = useAsync(() => api.listConditions(), []);
   const [selected, setSelected] = useState("");
   const [filter, setFilter] = useState("");
@@ -223,7 +223,7 @@ function ChildConditions({ childId }: { childId: string }) {
   return (
     <div className="card">
       <h2>Condições</h2>
-      <p className="subtitle">PUT/DELETE /children/&#123;id&#125;/conditions/&#123;condition_id&#125;</p>
+      <p className="subtitle">PUT/DELETE /patients/&#123;id&#125;/conditions/&#123;condition_id&#125;</p>
       <ErrorBox error={linked.error || all.error || action.error} />
       <ul className="list">
         {(linked.data ?? []).map(({ condition: cond, created_by, created_at }) => (
@@ -243,7 +243,7 @@ function ChildConditions({ childId }: { childId: string }) {
               onClick={() =>
                 action
                   .run(async () => {
-                    await api.removeChildCondition(childId, cond.id);
+                    await api.removePatientCondition(patientId, cond.id);
                     linked.reload();
                   })
                   .catch(() => {})
@@ -262,7 +262,7 @@ function ChildConditions({ childId }: { childId: string }) {
           if (!selected) return;
           action
             .run(async () => {
-              await api.addChildCondition(childId, selected);
+              await api.addPatientCondition(patientId, selected);
               setSelected("");
               linked.reload();
             })
@@ -297,30 +297,30 @@ function ChildConditions({ childId }: { childId: string }) {
   );
 }
 
-export function ChildDetail({ id }: { id: string }) {
-  const child = useAsync(() => api.getChild(id), [id]);
-  const users = useAsync(() => api.childUsers(id), [id]);
+export function PatientDetail({ id }: { id: string }) {
+  const patient = useAsync(() => api.getPatient(id), [id]);
+  const users = useAsync(() => api.patientUsers(id), [id]);
   const allUsers = useAsync(() => api.listUsers(), []);
   const [editing, setEditing] = useState(false);
   const [selected, setSelected] = useState("");
   const action = useAction();
 
-  if (child.error) {
+  if (patient.error) {
     return (
       <section className="page">
-        <Link to="/children">← Crianças</Link>
-        <ErrorBox error={child.error} />
+        <Link to="/patients">← Pacientes</Link>
+        <ErrorBox error={patient.error} />
       </section>
     );
   }
-  if (!child.data) return <section className="page subtitle">Carregando...</section>;
-  const c = child.data;
+  if (!patient.data) return <section className="page subtitle">Carregando...</section>;
+  const c = patient.data;
   const linkedIds = new Set((users.data ?? []).map((u) => u.id));
   const available = (allUsers.data ?? []).filter((u) => !linkedIds.has(u.id)).sort((a, b) => a.email.localeCompare(b.email));
 
   return (
     <section className="page">
-      <Link to="/children">← Crianças</Link>
+      <Link to="/patients">← Pacientes</Link>
       <header className="page-head">
         <div>
           <h1>
@@ -342,8 +342,8 @@ export function ChildDetail({ id }: { id: string }) {
               if (!window.confirm(`Excluir ${c.name}? Esta ação não pode ser desfeita.`)) return;
               action
                 .run(async () => {
-                  await api.deleteChild(c.id);
-                  navigate("/children");
+                  await api.deletePatient(c.id);
+                  navigate("/patients");
                 })
                 .catch(() => {});
             }}
@@ -371,7 +371,7 @@ export function ChildDetail({ id }: { id: string }) {
 
         <div className="card">
           <h2>Usuários responsáveis</h2>
-          <p className="subtitle">GET /children/&#123;id&#125;/users</p>
+          <p className="subtitle">GET /patients/&#123;id&#125;/users</p>
           <ul className="list">
             {(users.data ?? []).map((u) => (
               <li key={u.id}>
@@ -382,7 +382,7 @@ export function ChildDetail({ id }: { id: string }) {
                   onClick={() =>
                     action
                       .run(async () => {
-                        await api.unlinkChildUser(c.id, u.id);
+                        await api.unlinkPatientUser(c.id, u.id);
                         users.reload();
                       })
                       .catch(() => {})
@@ -401,7 +401,7 @@ export function ChildDetail({ id }: { id: string }) {
               if (!selected) return;
               action
                 .run(async () => {
-                  await api.linkChildUser(c.id, selected);
+                  await api.linkPatientUser(c.id, selected);
                   setSelected("");
                   users.reload();
                 })
@@ -422,19 +422,19 @@ export function ChildDetail({ id }: { id: string }) {
           </form>
         </div>
 
-        <ChildConditions childId={id} />
+        <PatientConditions patientId={id} />
       </div>
 
       {editing && (
-        <Modal title="Editar criança" onClose={() => setEditing(false)}>
-          <ChildForm
+        <Modal title="Editar paciente" onClose={() => setEditing(false)}>
+          <PatientForm
             initial={c}
             submitLabel="Salvar"
             onCancel={() => setEditing(false)}
             onSubmit={async (data) => {
-              if (Object.keys(data).length) await api.patchChild(c.id, data);
+              if (Object.keys(data).length) await api.patchPatient(c.id, data);
               setEditing(false);
-              child.reload();
+              patient.reload();
             }}
           />
         </Modal>

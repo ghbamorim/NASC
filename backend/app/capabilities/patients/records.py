@@ -7,12 +7,12 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.child import Child, Sex
-from app.repositories.child_user import ChildUserRepository
+from app.models.patient import Patient, Sex
+from app.repositories.patient_user import PatientUserRepository
 
 
-class ChildRecord(BaseModel):
-    """Registered child data exposed to agents. Never carries database identifiers."""
+class PatientRecord(BaseModel):
+    """Registered patient data exposed to agents. Never carries database identifiers."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -39,31 +39,31 @@ def normalize_text(value: str) -> str:
 
 
 @dataclass(frozen=True)
-class RegisteredChildren:
-    """Authoritative children of the user, loaded from the database for one turn."""
+class RegisteredPatients:
+    """Authoritative patients of the user, loaded from the database for one turn."""
 
-    records: tuple[ChildRecord, ...]
+    records: tuple[PatientRecord, ...]
     ids: dict[str, UUID]
 
     @classmethod
-    def from_children(
-        cls, children: list[Child], today: date | None = None
-    ) -> "RegisteredChildren":
+    def from_patients(
+        cls, patients: list[Patient], today: date | None = None
+    ) -> "RegisteredPatients":
         today = today or date.today()
-        ordered = sorted(children, key=lambda c: (c.birth_date, c.name, str(c.id)))
-        records: list[ChildRecord] = []
+        ordered = sorted(patients, key=lambda c: (c.birth_date, c.name, str(c.id)))
+        records: list[PatientRecord] = []
         ids: dict[str, UUID] = {}
-        for index, child in enumerate(ordered, start=1):
-            ref = f"child_{index}"
-            ids[ref] = child.id
+        for index, patient in enumerate(ordered, start=1):
+            ref = f"patient_{index}"
+            ids[ref] = patient.id
             records.append(
-                ChildRecord(
+                PatientRecord(
                     ref=ref,
-                    name=child.name,
-                    nickname=child.nickname,
-                    birth_date=child.birth_date,
-                    age=_age(child.birth_date, today),
-                    sex=child.sex,
+                    name=patient.name,
+                    nickname=patient.nickname,
+                    birth_date=patient.birth_date,
+                    age=_age(patient.birth_date, today),
+                    sex=patient.sex,
                 )
             )
         return cls(records=tuple(records), ids=ids)
@@ -72,17 +72,17 @@ class RegisteredChildren:
     def refs(self) -> list[str]:
         return [record.ref for record in self.records]
 
-    def get(self, ref: str) -> ChildRecord:
+    def get(self, ref: str) -> PatientRecord:
         return next(record for record in self.records if record.ref == ref)
 
-    def ref_of(self, child_id: UUID) -> str | None:
-        return next((ref for ref, id_ in self.ids.items() if id_ == child_id), None)
+    def ref_of(self, patient_id: UUID) -> str | None:
+        return next((ref for ref, id_ in self.ids.items() if id_ == patient_id), None)
 
     def named_in(self, text: str) -> set[str]:
-        """Refs of registered children whose name or nickname appears in the text.
+        """Refs of registered patients whose name or nickname appears in the text.
 
         Besides full name and nickname, any single name token (e.g. "Beatriz") counts
-        when it belongs to only one registered child. Shared tokens ("Ana", a common
+        when it belongs to only one registered patient. Shared tokens ("Ana", a common
         surname) are left to the judge. Longer terms are matched first and consume
         their words, so "Alex Teste 2" does not also count as "Alex Teste".
         """
@@ -137,7 +137,7 @@ class RegisteredChildren:
         return f"{record.name}{nickname}, {record.age} {unit}"
 
 
-async def list_children(db: AsyncSession, user_id: UUID) -> RegisteredChildren:
-    """Load the children currently linked to the user. Called by code on every turn."""
-    children = await ChildUserRepository(db).get_children_by_user(user_id)
-    return RegisteredChildren.from_children(children)
+async def list_patients(db: AsyncSession, user_id: UUID) -> RegisteredPatients:
+    """Load the patients currently linked to the user. Called by code on every turn."""
+    patients = await PatientUserRepository(db).get_patients_by_user(user_id)
+    return RegisteredPatients.from_patients(patients)

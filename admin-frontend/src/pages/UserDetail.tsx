@@ -15,9 +15,9 @@ import {
 } from "../lib";
 import { UserForm } from "./Users";
 
-function LinkedChildren({ userId }: { userId: string }) {
-  const linked = useAsync(() => api.userChildren(userId), [userId]);
-  const all = useAsync(() => api.listChildren(), []);
+function LinkedPatients({ userId }: { userId: string }) {
+  const linked = useAsync(() => api.userPatients(userId), [userId]);
+  const all = useAsync(() => api.listPatients(), []);
   const [selected, setSelected] = useState("");
   const action = useAction();
 
@@ -26,13 +26,13 @@ function LinkedChildren({ userId }: { userId: string }) {
 
   return (
     <div className="card">
-      <h2>Crianças associadas</h2>
-      <p className="subtitle">PUT/DELETE /children/&#123;child_id&#125;/users/&#123;user_id&#125;</p>
+      <h2>Pacientes associados</h2>
+      <p className="subtitle">PUT/DELETE /patients/&#123;patient_id&#125;/users/&#123;user_id&#125;</p>
       <ErrorBox error={linked.error || action.error} />
       <ul className="list">
         {(linked.data ?? []).map((c) => (
           <li key={c.id}>
-            <Link to={`/children/${c.id}`}>{c.name}</Link>
+            <Link to={`/patients/${c.id}`}>{c.name}</Link>
             <span className="subtitle">
               {c.nickname ? `“${c.nickname}” · ` : ""}
               {ageFrom(c.birth_date)} anos
@@ -42,7 +42,7 @@ function LinkedChildren({ userId }: { userId: string }) {
               disabled={action.busy}
               onClick={() =>
                 action.run(async () => {
-                  await api.unlinkChildUser(c.id, userId);
+                  await api.unlinkPatientUser(c.id, userId);
                   linked.reload();
                 }).catch(() => {})
               }
@@ -51,7 +51,7 @@ function LinkedChildren({ userId }: { userId: string }) {
             </button>
           </li>
         ))}
-        {linked.data?.length === 0 && <li className="empty">Nenhuma criança associada.</li>}
+        {linked.data?.length === 0 && <li className="empty">Nenhum paciente associado.</li>}
       </ul>
       <form
         className="row"
@@ -60,7 +60,7 @@ function LinkedChildren({ userId }: { userId: string }) {
           if (!selected) return;
           action
             .run(async () => {
-              await api.linkChildUser(selected, userId);
+              await api.linkPatientUser(selected, userId);
               setSelected("");
               linked.reload();
             })
@@ -68,7 +68,7 @@ function LinkedChildren({ userId }: { userId: string }) {
         }}
       >
         <select value={selected} onChange={(e) => setSelected(e.target.value)}>
-          <option value="">Selecione uma criança...</option>
+          <option value="">Selecione um paciente...</option>
           {available.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name} ({formatDate(c.birth_date)})
@@ -228,7 +228,7 @@ export default function UserDetail({ id }: { id: string }) {
       <ErrorBox error={del.error} />
 
       <div className="grid-2">
-        <LinkedChildren userId={id} />
+        <LinkedPatients userId={id} />
         <Channels userId={id} />
       </div>
 

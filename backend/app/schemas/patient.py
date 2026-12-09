@@ -3,10 +3,10 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.models.child import RaceColor, Sex
+from app.models.patient import RaceColor, Sex
 
 
-class BaseChild(BaseModel):
+class BasePatient(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     birth_date: date
     nickname: str | None = Field(default=None, max_length=100)
@@ -21,15 +21,15 @@ class BaseChild(BaseModel):
         return value
 
 
-class ChildCreate(BaseChild):
+class PatientCreate(BasePatient):
     pass
 
 
-class ChildUpdate(BaseChild):
+class PatientUpdate(BasePatient):
     pass
 
 
-class ChildPatch(BaseModel):
+class PatientPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     birth_date: date | None = None
     nickname: str | None = Field(default=None, max_length=100)
@@ -51,7 +51,7 @@ class ChildPatch(BaseModel):
         return value
 
 
-class ChildResponse(BaseChild):
+class PatientResponse(BasePatient):
     id: UUID
     model_config = ConfigDict(from_attributes=True)
 

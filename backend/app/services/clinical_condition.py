@@ -107,5 +107,5 @@ class ClinicalConditionService:
     async def delete_condition(self, condition_id: UUID) -> None:
         condition = await self.get_condition(condition_id)
         if await self.repository.is_used(condition_id):
-            raise ConflictError("The clinical condition is associated with children")
+            raise ConflictError("The clinical condition is associated with patients")
         await self.repository.delete(condition)

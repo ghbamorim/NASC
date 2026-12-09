@@ -16,7 +16,7 @@ from uuid import uuid4
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from tests.integration.evals import ChildSeed, MotherFactory
+from tests.integration.evals import MotherFactory, PatientSeed
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 os.environ["NASC_ENV_FILE"] = ".env.test"
@@ -127,20 +127,20 @@ async def admin_client(app: Any) -> AsyncIterator[AsyncClient]:
 async def mother_factory(
     app: Any, admin_client: AsyncClient
 ) -> AsyncIterator[MotherFactory]:
-    """Create, through the API, a mother linked to the given children; returns her
+    """Create, through the API, a mother linked to the given patients; returns her
     authenticated client."""
     clients: list[AsyncClient] = []
 
-    async def create(children: list[ChildSeed]) -> AsyncClient:
+    async def create(patients: list[PatientSeed]) -> AsyncClient:
         email, password = f"mae-{uuid4().hex[:8]}@nasc.example.com", uuid4().hex
         response = await admin_client.post(
             "/users", json={"email": email, "password": password, "is_active": True}
         )
         assert response.status_code == 201, response.text
         user_id = response.json()["id"]
-        for seed in children:
+        for seed in patients:
             response = await admin_client.post(
-                "/children",
+                "/patients",
                 json={
                     "name": seed.name,
                     "birth_date": seed.birth_date.isoformat(),
@@ -149,8 +149,8 @@ async def mother_factory(
                 },
             )
             assert response.status_code == 201, response.text
-            child_id = response.json()["id"]
-            response = await admin_client.put(f"/children/{child_id}/users/{user_id}")
+            patient_id = response.json()["id"]
+            response = await admin_client.put(f"/patients/{patient_id}/users/{user_id}")
             assert response.status_code == 204, response.text
         client = _client(app)
         clients.append(client)

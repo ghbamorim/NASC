@@ -17,7 +17,7 @@ from tests.unit.conftest import PASSWORD, add_user
 pytestmark = pytest.mark.anyio
 
 CHANNEL_HEADERS = {"X-Channel-API-Key": "unit-test-channel-key"}
-CHILD = {"name": "Benício", "birth_date": "2020-05-01"}
+PATIENT = {"name": "Benício", "birth_date": "2020-05-01"}
 
 
 async def test_health_and_frontend(api):
@@ -93,7 +93,7 @@ async def test_user_routes(api, admin):
     patched = await api.patch(f"/users/{user_id}", json={"is_active": False})
     assert patched.json()["is_active"] is False
 
-    assert (await api.get(f"/users/{user_id}/children")).json() == []
+    assert (await api.get(f"/users/{user_id}/patients")).json() == []
     assert (await api.delete(f"/users/{user_id}")).status_code == 204
     missing = await api.get(f"/users/{user_id}")
     assert missing.status_code == 404
@@ -106,37 +106,37 @@ async def test_validation_errors_are_summarized(api, admin):
     assert set(response.json()["detail"][0]) == {"loc", "msg", "type"}
 
 
-# Children
+# Patients
 
 
-async def test_child_routes(api, admin):
-    created = await api.post("/children", json={**CHILD, "nickname": "Beni"})
+async def test_patient_routes(api, admin):
+    created = await api.post("/patients", json={**PATIENT, "nickname": "Beni"})
     assert created.status_code == 201
-    child_id = created.json()["id"]
+    patient_id = created.json()["id"]
 
-    assert len((await api.get("/children")).json()) == 1
-    assert (await api.get(f"/children/{child_id}")).json()["nickname"] == "Beni"
-    put = await api.put(f"/children/{child_id}", json=CHILD)
+    assert len((await api.get("/patients")).json()) == 1
+    assert (await api.get(f"/patients/{patient_id}")).json()["nickname"] == "Beni"
+    put = await api.put(f"/patients/{patient_id}", json=PATIENT)
     assert put.json()["nickname"] is None
-    patched = await api.patch(f"/children/{child_id}", json={"nickname": "Bê"})
+    patched = await api.patch(f"/patients/{patient_id}", json={"nickname": "Bê"})
     assert patched.json()["nickname"] == "Bê"
 
-    link = f"/children/{child_id}/users/{admin.id}"
+    link = f"/patients/{patient_id}/users/{admin.id}"
     assert (await api.put(link)).status_code == 204
-    users = (await api.get(f"/children/{child_id}/users")).json()
+    users = (await api.get(f"/patients/{patient_id}/users")).json()
     assert [u["id"] for u in users] == [str(admin.id)]
-    by_user = (await api.get(f"/children/users/{admin.id}")).json()
-    assert [c["id"] for c in by_user] == [child_id]
+    by_user = (await api.get(f"/patients/users/{admin.id}")).json()
+    assert [c["id"] for c in by_user] == [patient_id]
     assert (await api.delete(link)).status_code == 204
 
-    assert (await api.delete(f"/children/{child_id}")).status_code == 204
+    assert (await api.delete(f"/patients/{patient_id}")).status_code == 204
 
 
 async def test_nickname_conflict_returns_409(api, admin):
-    first = (await api.post("/children", json={**CHILD, "nickname": "Beni"})).json()
-    second = (await api.post("/children", json={**CHILD, "nickname": "beni"})).json()
-    await api.put(f"/children/{first['id']}/users/{admin.id}")
-    response = await api.put(f"/children/{second['id']}/users/{admin.id}")
+    first = (await api.post("/patients", json={**PATIENT, "nickname": "Beni"})).json()
+    second = (await api.post("/patients", json={**PATIENT, "nickname": "beni"})).json()
+    await api.put(f"/patients/{first['id']}/users/{admin.id}")
+    response = await api.put(f"/patients/{second['id']}/users/{admin.id}")
     assert response.status_code == 409
 
 

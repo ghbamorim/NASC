@@ -21,8 +21,8 @@ class RaceColor(StrEnum):
     INDIGENOUS = "indigenous"
 
 
-class Child(Base):
-    __tablename__ = "children"
+class Patient(Base):
+    __tablename__ = "patients"
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     name: Mapped[str] = mapped_column(String(255))
