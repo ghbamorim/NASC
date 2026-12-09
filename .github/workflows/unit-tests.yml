@@ -1,0 +1,44 @@
+name: Unit Tests
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unit-tests-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    name: Unit Tests (${{ matrix.project }})
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        project:
+          - backend
+          - lambdas/telegram-receive-message
+          - lambdas/telegram-process-message
+          - lambdas/telegram-send-message
+
+    defaults:
+      run:
+        working-directory: ${{ matrix.project }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Setup Python
+        run: uv python install 3.14
+
+      - name: Run unit tests with coverage
+        run: uv run --locked --python 3.14 pytest --cov --cov-report=term-missing --cov-fail-under=90

@@ -20,11 +20,13 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "aiosqlite>=0.22.1",
     "httpx>=0.28.1",
     "paramiko>=5.1.0",
     "pydantic-evals>=2.66.0",
     "pyright>=1.1.414",
     "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.4",
     "testcontainers[postgres]>=4.15.0",
 ]
@@ -35,3 +37,13 @@ testpaths = ["tests/unit"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["app"]
+
+[tool.coverage.run]
+source_dirs = ["app", "scripts"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+include_namespace_packages = true
+exclude_also = ['if TYPE_CHECKING:', '^\s*\.\.\.$', 'if __name__ == .__main__.:']
