@@ -7,10 +7,9 @@ Settings come from backend/.env.test, so tests never share Gemini quota with dev
 
 import os
 import sys
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
 from uuid import uuid4
 
 import pytest
@@ -20,17 +19,6 @@ from tests.integration.evals import MotherFactory, PatientSeed
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 os.environ["NASC_ENV_FILE"] = ".env.test"
-POSTGRES_IMAGE = "postgres:17"
-
-
-def pytest_addoption(parser: pytest.Parser) -> None:
-    group = parser.getgroup("nasc integration")
-    group.addoption(
-        "--docker-host",
-        default=os.getenv("NASC_TEST_DOCKER_HOST"),
-        help="Docker daemon for the test database, e.g. ssh://user@192.168.1.9 "
-        "(env NASC_TEST_DOCKER_HOST). Default: local Docker.",
-    )
 
 
 @pytest.fixture(scope="session")
@@ -39,38 +27,14 @@ def anyio_backend() -> str:
 
 
 @pytest.fixture(scope="session")
-def database_url(request: pytest.FixtureRequest) -> Iterator[str]:
+def database_url(postgres_url: str) -> str:
     if "app.core.settings" in sys.modules:
         pytest.fail("app settings were imported before the test database started")
 
-    docker_host = request.config.getoption("--docker-host")
-    if docker_host:
-        os.environ["DOCKER_HOST"] = docker_host
-        hostname = urlparse(docker_host).hostname
-        if hostname:
-            os.environ["TESTCONTAINERS_HOST_OVERRIDE"] = hostname
     os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
-
-    from testcontainers.community.postgres import PostgresContainer
-
-    with PostgresContainer(
-        POSTGRES_IMAGE,
-        username="nasc_test",
-        password=uuid4().hex,
-        dbname="nasc_test",
-        driver="asyncpg",
-        # testcontainers defaults to the system `ssh` binary for ssh:// hosts, whose
-        # `docker exec` stream never closes on Windows and hangs the readiness check.
-        docker_client_kw=(
-            {"use_ssh_client": False}
-            if docker_host and docker_host.startswith("ssh://")
-            else None
-        ),
-    ) as container:
-        url = container.get_connection_url()
-        os.environ["DATABASE_URL"] = url
-        _run_migrations()
-        yield url
+    os.environ["DATABASE_URL"] = postgres_url
+    _run_migrations()
+    return postgres_url
 
 
 def _run_migrations() -> None:

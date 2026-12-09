@@ -1,7 +1,8 @@
 """Unit tests never reach real services: settings are overridden before app import.
 
-The database is an in-memory SQLite with stand-ins for the PostgreSQL advisory-lock
-functions, so repositories, services and routers run their real SQL.
+The database is the session's PostgreSQL container (tests/conftest.py): the schema is
+created from the models once, and every table is emptied after each test, so
+repositories, services and routers run their real SQL.
 """
 
 import os
@@ -27,13 +28,13 @@ os.environ.update(
 )
 
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import event
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import NullPool
 
 PASSWORD = "unit-test-password"
 
@@ -43,47 +44,28 @@ def anyio_backend():
     return "asyncio"
 
 
-def utc_datetimes(target: Any, *_: Any) -> None:
-    """SQLite drops time zones; restore UTC on load like PostgreSQL returns it."""
-    from datetime import UTC, datetime
-
-    from sqlalchemy import inspect
-    from sqlalchemy.orm.attributes import set_committed_value
-
-    state = inspect(target)
-    for attribute in state.mapper.column_attrs:
-        value = state.dict.get(attribute.key)
-        if isinstance(value, datetime) and value.tzinfo is None:
-            set_committed_value(target, attribute.key, value.replace(tzinfo=UTC))
-
-
-@pytest.fixture(scope="session", autouse=True)
-def sqlite_returns_utc() -> None:
-    from app.models.base import Base
-
-    event.listen(Base, "load", utc_datetimes, propagate=True)
-    event.listen(Base, "refresh", utc_datetimes, propagate=True)
+_schema_created = False
 
 
 @pytest.fixture
-async def sessionmaker() -> AsyncIterator[async_sessionmaker[AsyncSession]]:
+async def sessionmaker(
+    postgres_url: str,
+) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
     from app.models.base import Base
 
-    engine = create_async_engine(
-        "sqlite+aiosqlite://",
-        poolclass=StaticPool,
-        connect_args={"check_same_thread": False},
-    )
-
-    @event.listens_for(engine.sync_engine, "connect")
-    def register_postgres_functions(connection: Any, _: Any) -> None:
-        connection.create_function("pg_advisory_xact_lock", 1, lambda _: None)
-        connection.create_function("hashtextextended", 2, lambda *_: 0)
-
-    async with engine.begin() as connection:
-        await connection.run_sync(Base.metadata.create_all)
+    global _schema_created
+    # Each test has its own event loop, so connections are never pooled across tests.
+    engine = create_async_engine(postgres_url, poolclass=NullPool)
+    if not _schema_created:
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+        _schema_created = True
 
     yield async_sessionmaker(engine, expire_on_commit=False)
+
+    tables = ", ".join(f'"{table.name}"' for table in Base.metadata.sorted_tables)
+    async with engine.begin() as connection:
+        await connection.execute(text(f"TRUNCATE {tables} CASCADE"))
     await engine.dispose()
 
 
