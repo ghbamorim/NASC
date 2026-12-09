@@ -12,6 +12,7 @@ import scripts.bootstrap_admin as bootstrap
 from app.core.dependencies import database
 from app.core.pool_monitor import PoolMonitor
 from app.core.settings import Settings
+from app.models.patient_user import PatientRelationship
 from app.models.user import User
 from app.repositories.conversation import ConversationRepository
 from app.schemas.channel_messages import ChannelMessageRequest
@@ -85,7 +86,9 @@ def test_channel_message_type_rules(fields):
 
 def test_patient_schemas_validate_dates_and_nulls():
     with pytest.raises(ValidationError, match="future"):
-        PatientCreate(name="A", birth_date=TOMORROW)
+        PatientCreate(
+            name="A", birth_date=TOMORROW, relationship=PatientRelationship.CHILD
+        )
     with pytest.raises(ValidationError, match="future"):
         PatientPatch(birth_date=TOMORROW)
     with pytest.raises(ValidationError, match="cannot be null"):

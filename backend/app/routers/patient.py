@@ -5,13 +5,15 @@ from fastapi import APIRouter, Response, status
 from app.core.auth import CurrentAdminUser
 from app.core.dependencies.database import DbSession
 from app.schemas.patient import (
+    LinkedPatientResponse,
+    LinkedUserResponse,
     PatientCreate,
     PatientPatch,
     PatientResponse,
     PatientUpdate,
+    PatientUserLink,
 )
 from app.schemas.patient_condition import PatientConditionResponse
-from app.schemas.user import UserResponse
 from app.services.patient import PatientService
 from app.services.patient_condition import PatientConditionService
 
@@ -20,9 +22,9 @@ router = APIRouter(prefix="/patients", tags=["Patients"])
 
 @router.post("", response_model=PatientResponse, status_code=status.HTTP_201_CREATED)
 async def create_patient(
-    data: PatientCreate, db: DbSession, _: CurrentAdminUser
+    data: PatientCreate, db: DbSession, user: CurrentAdminUser
 ) -> PatientResponse:
-    patient = await PatientService(db).create_patient(data)
+    patient = await PatientService(db).create_patient(data, user)
     return PatientResponse.model_validate(patient)
 
 
@@ -32,12 +34,15 @@ async def get_patients(db: DbSession, _: CurrentAdminUser) -> list[PatientRespon
     return [PatientResponse.model_validate(patient) for patient in patients]
 
 
-@router.get("/users/{user_id}", response_model=list[PatientResponse])
+@router.get("/users/{user_id}", response_model=list[LinkedPatientResponse])
 async def get_patients_by_user(
     user_id: UUID, db: DbSession, _: CurrentAdminUser
-) -> list[PatientResponse]:
-    patients = await PatientService(db).get_patients_by_user(user_id)
-    return [PatientResponse.model_validate(patient) for patient in patients]
+) -> list[LinkedPatientResponse]:
+    links = await PatientService(db).get_patients_by_user(user_id)
+    return [
+        LinkedPatientResponse.of(patient, relationship)
+        for patient, relationship in links
+    ]
 
 
 @router.get("/{patient_id}", response_model=PatientResponse)
@@ -77,9 +82,13 @@ async def delete_patient(
     status_code=status.HTTP_204_NO_CONTENT,
 )
 async def link_user(
-    patient_id: UUID, user_id: UUID, db: DbSession, _: CurrentAdminUser
+    patient_id: UUID,
+    user_id: UUID,
+    data: PatientUserLink,
+    db: DbSession,
+    _: CurrentAdminUser,
 ) -> Response:
-    await PatientService(db).link_user(patient_id, user_id)
+    await PatientService(db).link_user(patient_id, user_id, data.relationship)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -94,12 +103,12 @@ async def unlink_user(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.get("/{patient_id}/users", response_model=list[UserResponse])
+@router.get("/{patient_id}/users", response_model=list[LinkedUserResponse])
 async def get_users_by_patient(
     patient_id: UUID, db: DbSession, _: CurrentAdminUser
-) -> list[UserResponse]:
-    users = await PatientService(db).get_users_by_patient(patient_id)
-    return [UserResponse.model_validate(user) for user in users]
+) -> list[LinkedUserResponse]:
+    links = await PatientService(db).get_users_by_patient(patient_id)
+    return [LinkedUserResponse.of(user, relationship) for user, relationship in links]
 
 
 @router.get("/{patient_id}/conditions", response_model=list[PatientConditionResponse])

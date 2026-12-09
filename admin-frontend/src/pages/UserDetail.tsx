@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
-import type { ChannelLink } from "../types";
+import type { ChannelLink, PatientRelationship } from "../types";
 import {
   ageFrom,
   CopyButton,
@@ -9,6 +9,7 @@ import {
   Link,
   Modal,
   navigate,
+  RelationshipSelect,
   useAction,
   useAsync,
   useSession,
@@ -19,6 +20,7 @@ function LinkedPatients({ userId }: { userId: string }) {
   const linked = useAsync(() => api.userPatients(userId), [userId]);
   const all = useAsync(() => api.listPatients(), []);
   const [selected, setSelected] = useState("");
+  const [relationship, setRelationship] = useState<PatientRelationship | "">("");
   const action = useAction();
 
   const linkedIds = new Set((linked.data ?? []).map((c) => c.id));
@@ -37,6 +39,18 @@ function LinkedPatients({ userId }: { userId: string }) {
               {c.nickname ? `“${c.nickname}” · ` : ""}
               {ageFrom(c.birth_date)} anos
             </span>
+            <RelationshipSelect
+              value={c.relationship}
+              disabled={action.busy}
+              onChange={(value) =>
+                action
+                  .run(async () => {
+                    await api.linkPatientUser(c.id, userId, value);
+                    linked.reload();
+                  })
+                  .catch(() => {})
+              }
+            />
             <button
               className="danger small"
               disabled={action.busy}
@@ -57,11 +71,12 @@ function LinkedPatients({ userId }: { userId: string }) {
         className="row"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!selected) return;
+          if (!selected || !relationship) return;
           action
             .run(async () => {
-              await api.linkPatientUser(selected, userId);
+              await api.linkPatientUser(selected, userId, relationship);
               setSelected("");
+              setRelationship("");
               linked.reload();
             })
             .catch(() => {});
@@ -75,7 +90,8 @@ function LinkedPatients({ userId }: { userId: string }) {
             </option>
           ))}
         </select>
-        <button type="submit" disabled={!selected || action.busy}>
+        <RelationshipSelect value={relationship} onChange={setRelationship} />
+        <button type="submit" disabled={!selected || !relationship || action.busy}>
           Associar
         </button>
       </form>

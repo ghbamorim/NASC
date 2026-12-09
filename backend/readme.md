@@ -32,6 +32,8 @@ Names do not need to be unique. Age is calculated from the date of birth rather 
 
 Optional demographic information must be provided by caregivers and must not be inferred by the application.
 
+Registering a patient also links it to a user: `user_id` (optional; the logged-in user when omitted) and `relationship` (required) are sent with the patient data.
+
 ### Caregiver Associations
 
 Patients and users have a many-to-many relationship:
@@ -39,6 +41,9 @@ Patients and users have a many-to-many relationship:
 - A patient can be associated with multiple caregivers.
 - A caregiver can be associated with multiple patients.
 - Duplicate associations are prevented by database constraints.
+- Each association stores the user's `relationship` to the patient: `self` (the user is the patient), `child`, `sibling`, `grandchild`, `nephew_niece` or `ward` (a child in the user's care). Values are gender-neutral, stored as text and validated in code; links created before this field were migrated as `child`.
+- A user is at most one patient and a patient is at most one user: a second `self` link for either returns 409, also enforced by partial unique indexes.
+- `PUT /patients/{patient_id}/users/{user_id}` takes `{"relationship": ...}`; repeating it changes the relationship. The association listings return it.
 - Removing an association does not delete the patient or the user.
 - Deleting a patient or user automatically removes their associations.
 
@@ -63,9 +68,9 @@ All endpoints require administrator authentication.
 
 1. Access the Swagger UI of the corresponding environment.
 2. Authenticate as an administrator using `POST /auth`.
-3. Register a patient using `POST /patients`.
+3. Register a patient using `POST /patients`, with the user to link and the relationship.
 4. Retrieve existing users using `GET /users`.
-5. Associate caregivers using `PUT /patients/{patient_id}/users/{user_id}`.
+5. Associate other caregivers using `PUT /patients/{patient_id}/users/{user_id}` with their `relationship`.
 6. Verify the associations using the corresponding GET endpoints.
 
 Patient records and caregiver associations are stored independently in each environment's database.

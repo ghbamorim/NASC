@@ -18,6 +18,7 @@ pytestmark = pytest.mark.anyio
 
 CHANNEL_HEADERS = {"X-Channel-API-Key": "unit-test-channel-key"}
 PATIENT = {"name": "Benício", "birth_date": "2020-05-01"}
+NEW_PATIENT = {**PATIENT, "relationship": "child"}
 
 
 async def test_health_and_frontend(api):
@@ -110,9 +111,14 @@ async def test_validation_errors_are_summarized(api, admin):
 
 
 async def test_patient_routes(api, admin):
-    created = await api.post("/patients", json={**PATIENT, "nickname": "Beni"})
+    missing = await api.post("/patients", json=PATIENT)
+    assert missing.status_code == 422
+    created = await api.post("/patients", json={**NEW_PATIENT, "nickname": "Beni"})
     assert created.status_code == 201
     patient_id = created.json()["id"]
+    # Created without user_id: linked to the logged-in administrator.
+    by_admin = (await api.get(f"/users/{admin.id}/patients")).json()
+    assert [(p["id"], p["relationship"]) for p in by_admin] == [(patient_id, "child")]
 
     assert len((await api.get("/patients")).json()) == 1
     assert (await api.get(f"/patients/{patient_id}")).json()["nickname"] == "Beni"
@@ -122,22 +128,32 @@ async def test_patient_routes(api, admin):
     assert patched.json()["nickname"] == "Bê"
 
     link = f"/patients/{patient_id}/users/{admin.id}"
-    assert (await api.put(link)).status_code == 204
+    assert (await api.put(link)).status_code == 422
+    assert (await api.put(link, json={"relationship": "other"})).status_code == 422
+    assert (await api.put(link, json={"relationship": "self"})).status_code == 204
     users = (await api.get(f"/patients/{patient_id}/users")).json()
-    assert [u["id"] for u in users] == [str(admin.id)]
+    assert [(u["id"], u["relationship"]) for u in users] == [(str(admin.id), "self")]
     by_user = (await api.get(f"/patients/users/{admin.id}")).json()
-    assert [c["id"] for c in by_user] == [patient_id]
+    assert [(c["id"], c["relationship"]) for c in by_user] == [(patient_id, "self")]
     assert (await api.delete(link)).status_code == 204
 
     assert (await api.delete(f"/patients/{patient_id}")).status_code == 204
 
 
 async def test_nickname_conflict_returns_409(api, admin):
-    first = (await api.post("/patients", json={**PATIENT, "nickname": "Beni"})).json()
-    second = (await api.post("/patients", json={**PATIENT, "nickname": "beni"})).json()
-    await api.put(f"/patients/{first['id']}/users/{admin.id}")
-    response = await api.put(f"/patients/{second['id']}/users/{admin.id}")
-    assert response.status_code == 409
+    first = await api.post("/patients", json={**NEW_PATIENT, "nickname": "Beni"})
+    assert first.status_code == 201
+    second = await api.post("/patients", json={**NEW_PATIENT, "nickname": "beni"})
+    assert second.status_code == 409
+
+
+async def test_patient_created_for_another_user(api, admin, db):
+    user = await add_user(db, "caregiver@example.com")
+    body = {**NEW_PATIENT, "user_id": str(user.id), "relationship": "ward"}
+    created = (await api.post("/patients", json=body)).json()
+    linked = (await api.get(f"/users/{user.id}/patients")).json()
+    assert [(p["id"], p["relationship"]) for p in linked] == [(created["id"], "ward")]
+    assert (await api.get(f"/users/{admin.id}/patients")).json() == []
 
 
 # Channel users
