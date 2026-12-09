@@ -1,5 +1,6 @@
 import re
 import unicodedata
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from uuid import UUID
@@ -8,6 +9,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.patient import Patient, Sex
+from app.models.patient_user import PatientRelationship
 from app.repositories.patient_user import PatientUserRepository
 
 
@@ -22,6 +24,8 @@ class PatientRecord(BaseModel):
     birth_date: date
     age: int
     sex: Sex | None
+    relationship: PatientRelationship | None = None
+    """The user's relationship to this patient; self means the user is the patient."""
 
 
 def _age(birth_date: date, today: date) -> int:
@@ -47,7 +51,10 @@ class RegisteredPatients:
 
     @classmethod
     def from_patients(
-        cls, patients: list[Patient], today: date | None = None
+        cls,
+        patients: list[Patient],
+        today: date | None = None,
+        relationships: Mapping[UUID, PatientRelationship] | None = None,
     ) -> "RegisteredPatients":
         today = today or date.today()
         ordered = sorted(patients, key=lambda c: (c.birth_date, c.name, str(c.id)))
@@ -64,6 +71,7 @@ class RegisteredPatients:
                     birth_date=patient.birth_date,
                     age=_age(patient.birth_date, today),
                     sex=patient.sex,
+                    relationship=(relationships or {}).get(patient.id),
                 )
             )
         return cls(records=tuple(records), ids=ids)
@@ -71,6 +79,15 @@ class RegisteredPatients:
     @property
     def refs(self) -> list[str]:
         return [record.ref for record in self.records]
+
+    @property
+    def self_refs(self) -> set[str]:
+        """The patient who is the user, when there is one."""
+        return {
+            record.ref
+            for record in self.records
+            if record.relationship == PatientRelationship.SELF
+        }
 
     def get(self, ref: str) -> PatientRecord:
         return next(record for record in self.records if record.ref == ref)
@@ -139,5 +156,11 @@ class RegisteredPatients:
 
 async def list_patients(db: AsyncSession, user_id: UUID) -> RegisteredPatients:
     """Load the patients currently linked to the user. Called by code on every turn."""
-    patients = await PatientUserRepository(db).get_patients_by_user(user_id)
-    return RegisteredPatients.from_patients(patients)
+    links = await PatientUserRepository(db).get_patient_links(user_id)
+    return RegisteredPatients.from_patients(
+        [patient for patient, _ in links],
+        relationships={
+            patient.id: PatientRelationship(relationship)
+            for patient, relationship in links
+        },
+    )

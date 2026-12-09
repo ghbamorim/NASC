@@ -137,6 +137,7 @@ def require_patient_evidence(
         patients.named_in(message)
         | patients.named_in(history_text(history))
         | set(pending)
+        | patients.self_refs  # the user is that patient, so it needs no naming
     )
     missing = [ref for ref in selection.patient_refs if ref not in evidenced]
     if not missing:
@@ -176,13 +177,14 @@ def registry_order(
 def allowed_mentions(
     selection: PatientSelection, patients: RegisteredPatients
 ) -> set[str]:
+    # The user may always be addressed: a self patient is the person talking.
     match selection.patient_reference:
         case PatientReference.IDENTIFIED:
-            return set(selection.patient_refs)
+            return set(selection.patient_refs) | patients.self_refs
         case PatientReference.ALL | PatientReference.NOT_REGISTERED:
             return set(patients.refs)
         case _:
-            return set()
+            return patients.self_refs
 
 
 def mentioned_refs(

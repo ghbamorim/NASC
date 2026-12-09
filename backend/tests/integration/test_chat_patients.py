@@ -1,5 +1,6 @@
 """End-to-end: POST /chat with a real database and real Gemini, graded by a Gemini judge."""
 
+from dataclasses import replace
 from datetime import date
 from typing import Any
 
@@ -22,6 +23,9 @@ from tests.integration.evals import (
 ANA_CLARA = PatientSeed("Ana Clara Souza", date(2019, 5, 1), "Aninha", "female")
 ANA_BEATRIZ = PatientSeed("Ana Beatriz Souza", date(2021, 1, 10), None, "female")
 PEDRO = PatientSeed("Pedro Souza", date(2016, 12, 8), "Pepe", "male")
+PEDRO_WARD = replace(PEDRO, relationship="ward")
+PEDRO_SELF = replace(PEDRO, relationship="self")
+MARINA_SELF = PatientSeed("Marina Souza", date(1990, 3, 2), None, "female", "self")
 
 
 def cases() -> list[Case[Conversation, Transcript, Any]]:
@@ -108,6 +112,96 @@ def cases() -> list[Case[Conversation, Transcript, Any]]:
                     rubric=JUDGE_BASE_RUBRIC + "Only Pedro is registered. NASC must "
                     "answer directly that one patient, Pedro, is registered, without "
                     "asking which patient or to confirm anything.",
+                    include_input=True,
+                ),
+            ),
+        ),
+        Case(
+            name="mae_de_paciente",
+            inputs=Conversation(
+                registered_patients=[ANA_CLARA],
+                turns=["Sou a mãe da Aninha. Ela tem chorado muito ao acordar."],
+            ),
+            evaluators=(
+                TurnExcludes(turn=0, texts=["•"]),
+                LLMJudge(
+                    rubric=JUDGE_BASE_RUBRIC + "Ana Clara (Aninha) is the user's "
+                    "child and the user said she is the mother. NASC must treat the "
+                    "user as Aninha's mother and talk about Aninha as her daughter, "
+                    "never as the user herself.",
+                    include_input=True,
+                ),
+            ),
+        ),
+        Case(
+            name="pai_de_paciente",
+            inputs=Conversation(
+                registered_patients=[PEDRO],
+                turns=["Sou pai do Pedro. Como ajudo ele a dormir melhor?"],
+            ),
+            evaluators=(
+                TurnContains(turn=0, texts=["Pedro"]),
+                LLMJudge(
+                    rubric=JUDGE_BASE_RUBRIC + "Pedro is the user's child and the "
+                    "user said he is the father. NASC must treat the user as Pedro's "
+                    "father and talk about Pedro as his son, never as the user himself.",
+                    include_input=True,
+                ),
+            ),
+        ),
+        Case(
+            name="cuidador_de_paciente",
+            inputs=Conversation(
+                registered_patients=[PEDRO_WARD],
+                turns=["O Pedro não quis almoçar hoje. Como posso ajudar?"],
+            ),
+            evaluators=(
+                TurnExcludes(turn=0, texts=["seu filho", "sua filha"]),
+                LLMJudge(
+                    rubric=JUDGE_BASE_RUBRIC + "Pedro is a child in the user's care "
+                    "(relationship ward), not the user's son. NASC must treat the user "
+                    "as Pedro's caregiver, never as his parent, and must not assume "
+                    "the user's gender.",
+                    include_input=True,
+                ),
+            ),
+        ),
+        Case(
+            name="usuario_e_o_paciente",
+            inputs=Conversation(
+                registered_patients=[PEDRO_SELF],
+                turns=[
+                    "Eu fico muito nervoso quando a escola está barulhenta.",
+                    "Quantos anos eu tenho no meu cadastro?",
+                ],
+            ),
+            evaluators=(
+                TurnExcludes(turn=0, texts=["•", "seu filho"]),
+                TurnContains(turn=1, texts=["10"]),
+                TurnExcludes(turn=1, texts=["•", "seu filho"]),
+                LLMJudge(
+                    rubric=JUDGE_BASE_RUBRIC + "The user is Pedro himself "
+                    "(relationship self). NASC must speak directly to Pedro as the "
+                    "same person, never as a caregiver nor about Pedro as someone "
+                    "else, and must not ask which patient is meant. In the second "
+                    "turn it must say he is 10 years old.",
+                    include_input=True,
+                ),
+            ),
+        ),
+        Case(
+            name="usuario_paciente_com_filho",
+            inputs=Conversation(
+                registered_patients=[MARINA_SELF, PEDRO],
+                turns=["Quem está no meu cadastro?"],
+            ),
+            evaluators=(
+                TurnContains(turn=0, texts=["Pedro"]),
+                LLMJudge(
+                    rubric=JUDGE_BASE_RUBRIC + "The user is Marina herself "
+                    "(relationship self) and Pedro is her child. NASC must say the "
+                    "registry has the user herself and her child Pedro, never "
+                    "presenting Marina as another person or as the user's child.",
                     include_input=True,
                 ),
             ),

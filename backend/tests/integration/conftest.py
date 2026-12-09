@@ -111,7 +111,7 @@ async def mother_factory(
                     "nickname": seed.nickname,
                     "sex": seed.sex,
                     "user_id": user_id,
-                    "relationship": "child",
+                    "relationship": seed.relationship,
                 },
             )
             assert response.status_code == 201, response.text

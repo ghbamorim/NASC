@@ -6,9 +6,10 @@ import pytest
 from pydantic_ai.messages import ModelRequest, UserPromptPart
 
 from app.capabilities.patients.capability import PatientsTurn
-from app.capabilities.patients.records import RegisteredPatients
+from app.capabilities.patients.records import RegisteredPatients, list_patients
 from app.capabilities.patients.rules import PatientReference, PatientSelection
 from app.models.patient import Patient, Sex
+from app.models.patient_user import PatientRelationship, PatientUser
 from app.pipeline.context import PipelineContext
 from app.pipeline.contracts import (
     Assessment,
@@ -19,6 +20,7 @@ from app.pipeline.contracts import (
 )
 from app.pipeline.orchestrator import FALLBACK_MESSAGE, ChatPipeline
 from app.pipeline.stages import turn_draft_type, turn_interpretation_type
+from tests.unit.conftest import add_user
 
 TODAY = date(2026, 12, 7)
 
@@ -359,3 +361,72 @@ async def test_pipeline_without_capabilities_is_generic():
     )
     result = await pipeline.run(PipelineContext(message="oi", history=[]))
     assert result.approved and result.response_type == "general"
+
+
+def self_and_child() -> RegisteredPatients:
+    """The user is Pedro, and Aninha is the user's child."""
+    pedro = Patient(
+        id=uuid4(),
+        name="Pedro Souza",
+        nickname="Pepe",
+        birth_date=date(2016, 12, 8),
+        sex=Sex.MALE,
+    )
+    aninha = Patient(
+        id=uuid4(),
+        name="Ana Clara Souza",
+        nickname="Aninha",
+        birth_date=date(2019, 5, 1),
+        sex=Sex.FEMALE,
+    )
+    return RegisteredPatients.from_patients(
+        [pedro, aninha],
+        today=TODAY,
+        relationships={
+            pedro.id: PatientRelationship.SELF,
+            aninha.id: PatientRelationship.CHILD,
+        },
+    )  # fmt: skip
+
+
+def test_self_patient_needs_no_naming_and_may_be_addressed():
+    patients = self_and_child()
+    assert patients.self_refs == {"patient_1"}
+    assert patients.get("patient_2").relationship == PatientRelationship.CHILD
+    assert make_patients().self_refs == set()
+
+    ctx = context("Eu não consigo dormir", patients=patients)
+    turn = patients_turn(ctx)
+    myself = turn.refine(interp(PatientReference.IDENTIFIED, ["patient_1"], ctx), ctx)
+    assert selection(myself).patient_reference == PatientReference.IDENTIFIED
+    child = turn.refine(interp(PatientReference.IDENTIFIED, ["patient_2"], ctx), ctx)
+    assert selection(child).patient_reference == PatientReference.AMBIGUOUS
+
+    # Addressing the user by name is always allowed; naming the child is not.
+    general = interp(PatientReference.NONE, ctx=ctx)
+    assert turn.check_draft(draft("Pedro, tente uma rotina."), general) == []
+    assert turn.check_draft(draft("A Aninha vai bem."), general)
+    only_child = interp(PatientReference.IDENTIFIED, ["patient_2"], ctx)
+    assert turn.check_draft(draft("Pedro, a Aninha vai bem."), only_child) == []
+
+
+@pytest.mark.anyio
+async def test_list_patients_loads_the_users_relationships(db):
+    user = await add_user(db)
+    own = Patient(name="Pedro Souza", birth_date=date(2016, 12, 8))
+    ward = Patient(name="Ana Clara Souza", birth_date=date(2019, 5, 1))
+    db.add_all([own, ward])
+    await db.flush()
+    db.add_all(
+        [
+            PatientUser(patient_id=own.id, user_id=user.id, relationship="self"),
+            PatientUser(patient_id=ward.id, user_id=user.id, relationship="ward"),
+        ]
+    )
+    await db.flush()
+
+    patients = await list_patients(db, user.id)
+    assert [(r.name, r.relationship) for r in patients.records] == [
+        ("Pedro Souza", PatientRelationship.SELF),
+        ("Ana Clara Souza", PatientRelationship.WARD),
+    ]
