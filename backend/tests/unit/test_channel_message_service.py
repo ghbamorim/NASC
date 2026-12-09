@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -8,6 +9,7 @@ import pytest
 from app.core.exceptions import AudioProcessingError
 from app.repositories.channel_conversation import ChannelConversationRepository
 from app.repositories.channel_user import ChannelUserRepository
+from app.repositories.conversation import ConversationRepository
 from app.schemas.channel_messages import VoiceMetadata
 from app.services.channel_link_token import ChannelLinkTokenService
 from app.services.channel_message import ChannelMessageService
@@ -65,6 +67,11 @@ async def linked(db, external_user_id: str = "42", **user_fields: Any):
     return user, channel_user
 
 
+async def conversation_id_of(db, user) -> Any:
+    """A stored conversation, since channel conversations reference real ones."""
+    return (await ConversationRepository(db).create(user.id)).id
+
+
 async def test_rejects_other_channels_and_group_chats(service):
     assert (await send(service, channel="whatsapp")).response == "Canal não suportado."
     response = await send(service, chat_id="-100")
@@ -75,7 +82,11 @@ async def test_inactive_or_missing_user(db, service):
     await linked(db, is_active=False)
     assert (await send(service)).response == "Sua conta está inativa."
 
-    await ChannelUserRepository(db).create(uuid4(), "telegram", "77")
+    # A channel user whose user is gone (the database cascades the delete, so this
+    # only happens when both are read in different moments).
+    service.channel_user_service.get_by_external_user = AsyncMock(
+        return_value=SimpleNamespace(user_id=uuid4())
+    )
     response = await send(service, user_id="77", chat_id="77")
     assert response.response == "Sua conta está inativa."
 
@@ -109,7 +120,7 @@ async def test_unknown_command(db, service):
 
 async def test_text_creates_conversation_once(db, service):
     user, channel_user = await linked(db)
-    conversation_id = uuid4()
+    conversation_id = await conversation_id_of(db, user)
     service.chat_service.chat.return_value = (conversation_id, "resposta")
 
     first = await send(service)
@@ -129,7 +140,11 @@ async def test_text_creates_conversation_once(db, service):
 
 
 async def test_voice_is_transcribed(db, service):
-    await linked(db)
+    user, _ = await linked(db)
+    service.chat_service.chat.return_value = (
+        await conversation_id_of(db, user),
+        "resposta",
+    )
     service.telegram_audio_service.download.return_value = b"OggS"
     service.audio_transcription_service.transcribe.return_value = "falado"
 
@@ -139,8 +154,8 @@ async def test_voice_is_transcribed(db, service):
 
 
 async def test_voice_returns_existing_response(db, service):
-    _, channel_user = await linked(db)
-    conversation_id = uuid4()
+    user, channel_user = await linked(db)
+    conversation_id = await conversation_id_of(db, user)
     await ChannelConversationRepository(db).create(
         channel_user.id, "42", conversation_id
     )
@@ -155,8 +170,10 @@ async def test_voice_returns_existing_response(db, service):
 
 
 async def test_voice_with_existing_conversation_and_no_cached_response(db, service):
-    _, channel_user = await linked(db)
-    await ChannelConversationRepository(db).create(channel_user.id, "42", uuid4())
+    user, channel_user = await linked(db)
+    await ChannelConversationRepository(db).create(
+        channel_user.id, "42", await conversation_id_of(db, user)
+    )
     service.audio_transcription_service.transcribe.return_value = "falado"
 
     await send(service, None, message_type="voice", voice=VOICE)

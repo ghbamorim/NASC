@@ -166,11 +166,13 @@ See `backend/.env.example` for available environment variables and default proce
 
 Run from `backend/`.
 
-- `tests/unit`: no network, database or Gemini. Default target of `uv run pytest`.
-- `tests/integration`: real FastAPI app through HTTP, a disposable Postgres started with testcontainers (migrations applied), real Gemini calls from `backend/.env`, and responses graded with pydantic-evals (deterministic evaluators plus a Gemini `LLMJudge`).
+PostgreSQL is the only database, in tests too: both suites start a disposable Postgres with testcontainers (`tests/conftest.py`), so they need a Docker daemon.
+
+- `tests/unit`: no network calls or Gemini. The schema is created from the models once per run and every table is emptied after each test. Default target of `uv run pytest`.
+- `tests/integration`: real FastAPI app through HTTP, the Postgres with migrations applied, real Gemini calls from `backend/.env.test`, and responses graded with pydantic-evals (deterministic evaluators plus a Gemini `LLMJudge`).
 
 ```bash
-uv run pytest
+uv run pytest --docker-host ssh://<user>@192.168.1.9
 uv run pytest tests/integration -s --docker-host ssh://<user>@192.168.1.9
 ```
 
