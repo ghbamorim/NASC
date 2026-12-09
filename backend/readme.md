@@ -72,6 +72,22 @@ Child records and caregiver associations are stored independently in each enviro
 
 Child registration is currently administrative only. Child profiles, conversation context integration, and registration through Telegram are outside the scope of this implementation.
 
+## Clinical Conditions
+
+Administrators maintain a catalog of clinical conditions (`/clinical-conditions`, admin page "Condições"). Each row is one code of one classification (`system` and `code`, unique together), with name, abbreviation, category, active flag, and a `guidance` field: reference text written for the language model, with its `guidance_source`.
+
+The same condition in CID-10 and CID-11 is two rows, so a child can be linked to the code each external system uses. The code system is stored as text and validated in code, so a new classification (such as a future CID-12) needs no migration.
+
+Categories live in their own table, managed under `/clinical-conditions/categories`. A category in use by a condition cannot be deleted.
+
+Seed the categories and the most common conditions (TEA, TDAH, TOD, intellectual disability) with:
+
+```bash
+uv run python -m scripts.seed_clinical_conditions
+```
+
+The seed only creates missing categories and codes and never overwrites existing ones. TEA and TDAH guidance summarizes public-domain NIMH publications; TOD guidance summarizes CDC and MedlinePlus; intellectual disability guidance summarizes a CC BY 4.0 BCcampus open textbook and MedlinePlus.
+
 ## Telegram Integration
 
 The Telegram integration supports:

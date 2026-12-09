@@ -6,6 +6,7 @@ import { ErrorBox, Link, SessionContext, useRoute } from "./lib.jsx";
 import Audio from "./pages/Audio.jsx";
 import ChannelChat from "./pages/ChannelChat.jsx";
 import Children, { ChildDetail } from "./pages/Children.jsx";
+import Conditions from "./pages/Conditions.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import DirectChat from "./pages/DirectChat.jsx";
 import UserDetail from "./pages/UserDetail.jsx";
@@ -15,6 +16,7 @@ const NAV = [
   { to: "/", label: "Painel", icon: "◧", admin: true },
   { to: "/users", label: "Usuários", icon: "👤", admin: true },
   { to: "/children", label: "Crianças", icon: "🧒", admin: true },
+  { to: "/conditions", label: "Condições", icon: "🩺", admin: true },
   { to: "/chat", label: "Chat direto", icon: "💬" },
   { to: "/channel", label: "Chat via canal", icon: "✈" },
   { to: "/audio", label: "Áudio", icon: "🔊" },
@@ -87,6 +89,7 @@ function matchRoute(path, isAdmin) {
   if (parts[0] === "users") return adminOnly(<Users />);
   if (parts[0] === "children" && parts[1]) return adminOnly(<ChildDetail key={parts[1]} id={parts[1]} />);
   if (parts[0] === "children") return adminOnly(<Children />);
+  if (parts[0] === "conditions") return adminOnly(<Conditions />);
   if (parts[0] === "chat") return <DirectChat />;
   if (parts[0] === "channel") return <ChannelChat />;
   if (parts[0] === "audio") return <Audio />;
