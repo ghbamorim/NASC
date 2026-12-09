@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
-import { clearDebug, subscribeDebug } from "../api.js";
+import { clearDebug, subscribeDebug, type DebugEntry } from "../api";
 
-function pretty(value) {
+function pretty(value: unknown) {
   if (value == null) return "—";
   if (typeof value === "string") return value;
   return JSON.stringify(value, null, 2);
 }
 
-export default function DebugPanel({ onClose }) {
-  const [entries, setEntries] = useState([]);
-  const [selected, setSelected] = useState(null);
+export default function DebugPanel({ onClose }: { onClose: () => void }) {
+  const [entries, setEntries] = useState<DebugEntry[]>([]);
+  const [selected, setSelected] = useState<string | null>(null);
 
   useEffect(() => subscribeDebug(setEntries), []);
 

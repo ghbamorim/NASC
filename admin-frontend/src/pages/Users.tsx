@@ -1,8 +1,16 @@
 import { useMemo, useState } from "react";
-import { api } from "../api.js";
-import { CopyButton, ErrorBox, Link, Modal, navigate, shortId, useAction, useAsync } from "../lib.jsx";
+import { api } from "../api";
+import type { User } from "../types";
+import { CopyButton, ErrorBox, Link, Modal, navigate, shortId, useAction, useAsync } from "../lib";
 
-export function UserForm({ initial, onSubmit, onCancel, submitLabel }) {
+interface UserFormProps {
+  initial?: User;
+  onSubmit: (data: Partial<User> & { password?: string }) => Promise<void>;
+  onCancel?: () => void;
+  submitLabel: string;
+}
+
+export function UserForm({ initial, onSubmit, onCancel, submitLabel }: UserFormProps) {
   const editing = Boolean(initial);
   const [email, setEmail] = useState(initial?.email ?? "");
   const [password, setPassword] = useState("");
@@ -14,8 +22,8 @@ export function UserForm({ initial, onSubmit, onCancel, submitLabel }) {
       className="form"
       onSubmit={async (e) => {
         e.preventDefault();
-        const data = editing ? {} : { email, password, is_active: isActive };
-        if (editing) {
+        const data: Partial<User> & { password?: string } = initial ? {} : { email, password, is_active: isActive };
+        if (initial) {
           if (email !== initial.email) data.email = email;
           if (password) data.password = password;
           if (isActive !== initial.is_active) data.is_active = isActive;

@@ -5,15 +5,20 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/clean-dist.mjs && vite build",
-    "preview": "vite preview"
+    "build": "node scripts/clean-dist.mjs && tsc && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc"
   },
   "dependencies": {
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.0.0",
+    "typescript": "^7.0.2",
     "vite": "^7.0.0"
   }
 }

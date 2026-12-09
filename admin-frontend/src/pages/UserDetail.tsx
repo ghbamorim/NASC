@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { api } from "../api.js";
+import { api } from "../api";
+import type { ChannelLink } from "../types";
 import {
   ageFrom,
   CopyButton,
@@ -11,10 +12,10 @@ import {
   useAction,
   useAsync,
   useSession,
-} from "../lib.jsx";
-import { UserForm } from "./Users.jsx";
+} from "../lib";
+import { UserForm } from "./Users";
 
-function LinkedChildren({ userId }) {
+function LinkedChildren({ userId }: { userId: string }) {
   const linked = useAsync(() => api.userChildren(userId), [userId]);
   const all = useAsync(() => api.listChildren(), []);
   const [selected, setSelected] = useState("");
@@ -82,9 +83,9 @@ function LinkedChildren({ userId }) {
   );
 }
 
-function Channels({ userId }) {
+function Channels({ userId }: { userId: string }) {
   const channels = useAsync(() => api.userChannels(userId), [userId]);
-  const [link, setLink] = useState(null);
+  const [link, setLink] = useState<ChannelLink | null>(null);
   const action = useAction();
   const { setPendingChannelStart } = useSession();
 
@@ -175,7 +176,7 @@ function Channels({ userId }) {
   );
 }
 
-export default function UserDetail({ id }) {
+export default function UserDetail({ id }: { id: string }) {
   const user = useAsync(() => api.getUser(id), [id]);
   const [editing, setEditing] = useState(false);
   const del = useAction();

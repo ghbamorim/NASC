@@ -1,16 +1,24 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, ApiError, raw, setUnauthorizedHandler } from "./api.js";
-import DebugPanel from "./components/DebugPanel.jsx";
-import { makeMessage } from "./components/ChatView.jsx";
-import { ErrorBox, Link, SessionContext, useRoute } from "./lib.jsx";
-import Audio from "./pages/Audio.jsx";
-import ChannelChat from "./pages/ChannelChat.jsx";
-import Children, { ChildDetail } from "./pages/Children.jsx";
-import Conditions from "./pages/Conditions.jsx";
-import Dashboard from "./pages/Dashboard.jsx";
-import DirectChat from "./pages/DirectChat.jsx";
-import UserDetail from "./pages/UserDetail.jsx";
-import Users from "./pages/Users.jsx";
+import { useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
+import { api, ApiError, raw, setUnauthorizedHandler } from "./api";
+import DebugPanel from "./components/DebugPanel";
+import { makeMessage } from "./components/ChatView";
+import {
+  ErrorBox,
+  Link,
+  SessionContext,
+  useRoute,
+  type ChannelChatState,
+  type DirectChatState,
+  type Session,
+} from "./lib";
+import Audio from "./pages/Audio";
+import ChannelChat from "./pages/ChannelChat";
+import Children, { ChildDetail } from "./pages/Children";
+import Conditions from "./pages/Conditions";
+import Dashboard from "./pages/Dashboard";
+import DirectChat from "./pages/DirectChat";
+import UserDetail from "./pages/UserDetail";
+import Users from "./pages/Users";
 
 const NAV = [
   { to: "/", label: "Painel", icon: "◧", admin: true },
@@ -24,10 +32,10 @@ const NAV = [
 
 const EMAIL_KEY = "nasc-admin-email";
 
-function initialDirectChat() {
+function initialDirectChat(): DirectChatState {
   return { conversationId: null, messages: [makeMessage("notice", "Nova conversa")] };
 }
-function initialChannelChat() {
+function initialChannelChat(): ChannelChatState {
   return {
     conversationId: null,
     lastPayload: null,
@@ -36,7 +44,12 @@ function initialChannelChat() {
   };
 }
 
-function Login({ onLoggedIn, message }) {
+interface LoginProps {
+  onLoggedIn: (email: string) => void;
+  message: string | null;
+}
+
+function Login({ onLoggedIn, message }: LoginProps) {
   const [email, setEmail] = useState(() => sessionStorage.getItem(EMAIL_KEY) ?? "");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -55,7 +68,7 @@ function Login({ onLoggedIn, message }) {
             sessionStorage.setItem(EMAIL_KEY, email.trim());
             onLoggedIn(email.trim());
           } catch (err) {
-            setError(err instanceof ApiError ? err.message : `Falha de conexão: ${err.message}`);
+            setError(err instanceof ApiError ? err.message : `Falha de conexão: ${(err as Error).message}`);
           } finally {
             setBusy(false);
           }
@@ -81,9 +94,9 @@ function Login({ onLoggedIn, message }) {
   );
 }
 
-function matchRoute(path, isAdmin) {
+function matchRoute(path: string, isAdmin: boolean) {
   const parts = path.split("/").filter(Boolean);
-  const adminOnly = (el) =>
+  const adminOnly = (el: ReactElement) =>
     isAdmin ? el : <section className="page"><p className="error">Esta área exige privilégios de administrador.</p></section>;
   if (parts[0] === "users" && parts[1]) return adminOnly(<UserDetail key={parts[1]} id={parts[1]} />);
   if (parts[0] === "users") return adminOnly(<Users />);
@@ -98,16 +111,16 @@ function matchRoute(path, isAdmin) {
 
 export default function App() {
   // auth: "checking" | "out" | "in"
-  const [auth, setAuth] = useState("checking");
+  const [auth, setAuth] = useState<"checking" | "out" | "in">("checking");
   const [isAdmin, setIsAdmin] = useState(false);
   const [email, setEmail] = useState(() => sessionStorage.getItem(EMAIL_KEY));
-  const [loginMessage, setLoginMessage] = useState(null);
+  const [loginMessage, setLoginMessage] = useState<string | null>(null);
   const [debugOpen, setDebugOpen] = useState(() => window.innerWidth > 1200);
   const [navOpen, setNavOpen] = useState(false);
   const [channelKey, setChannelKey] = useState("");
   const [directChat, setDirectChat] = useState(initialDirectChat);
   const [channelChat, setChannelChat] = useState(initialChannelChat);
-  const [pendingChannelStart, setPendingChannelStart] = useState(null);
+  const [pendingChannelStart, setPendingChannelStart] = useState<string | null>(null);
   const path = useRoute();
 
   // Não existe GET /me: GET /users identifica sessão (401) e privilégio de admin (403).
@@ -130,7 +143,7 @@ export default function App() {
     probe();
   }, [probe]);
 
-  const signOut = useCallback((message = null) => {
+  const signOut = useCallback((message: string | null = null) => {
     setAuth("out");
     setIsAdmin(false);
     setLoginMessage(message);
@@ -146,7 +159,7 @@ export default function App() {
 
   useEffect(() => setNavOpen(false), [path]);
 
-  const session = useMemo(
+  const session = useMemo<Session>(
     () => ({
       me: email ? { email } : null,
       isAdmin,

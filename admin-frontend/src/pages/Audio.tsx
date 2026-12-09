@@ -1,17 +1,22 @@
-import { useEffect, useState } from "react";
-import { api, describeError } from "../api.js";
-import { ErrorBox, useSession } from "../lib.jsx";
+import { useEffect, useState, type FormEvent } from "react";
+import { api, describeError } from "../api";
+import { ErrorBox, useSession } from "../lib";
 
 export default function Audio() {
   const { channelKey, setChannelKey } = useSession();
   const [text, setText] = useState("Olá! Este é um teste de síntese de voz do NASC.");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-  const [audio, setAudio] = useState(null);
+  const [error, setError] = useState<string | null>(null);
+  const [audio, setAudio] = useState<{ url: string; size: number; duration: number } | null>(null);
 
-  useEffect(() => () => audio && URL.revokeObjectURL(audio.url), [audio]);
+  useEffect(
+    () => () => {
+      if (audio) URL.revokeObjectURL(audio.url);
+    },
+    [audio],
+  );
 
-  async function synthesize(e) {
+  async function synthesize(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
@@ -23,7 +28,7 @@ export default function Audio() {
       }
       setAudio({ url: URL.createObjectURL(result.data), size: result.data.size, duration: result.duration });
     } catch (err) {
-      setError(err.message);
+      setError((err as Error).message);
     } finally {
       setBusy(false);
     }

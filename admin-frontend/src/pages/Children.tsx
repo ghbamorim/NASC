@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
-import { api } from "../api.js";
+import { useMemo, useState, type ChangeEvent } from "react";
+import { api } from "../api";
+import type { Child } from "../types";
 import {
   ageFrom,
   CopyButton,
@@ -13,13 +14,22 @@ import {
   shortId,
   useAction,
   useAsync,
-} from "../lib.jsx";
+} from "../lib";
 
-const FIELDS = ["name", "birth_date", "nickname", "sex", "race_color"];
+const FIELDS = ["name", "birth_date", "nickname", "sex", "race_color"] as const;
+type ChildField = (typeof FIELDS)[number];
+type ChildData = Partial<Record<ChildField, string | null>>;
 const today = () => new Date().toISOString().slice(0, 10);
 
-export function ChildForm({ initial, onSubmit, onCancel, submitLabel }) {
-  const [form, setForm] = useState(() => ({
+interface ChildFormProps {
+  initial?: Child;
+  onSubmit: (data: ChildData) => Promise<void>;
+  onCancel?: () => void;
+  submitLabel: string;
+}
+
+export function ChildForm({ initial, onSubmit, onCancel, submitLabel }: ChildFormProps) {
+  const [form, setForm] = useState<Record<ChildField, string>>(() => ({
     name: initial?.name ?? "",
     birth_date: initial?.birth_date ?? "",
     nickname: initial?.nickname ?? "",
@@ -27,16 +37,15 @@ export function ChildForm({ initial, onSubmit, onCancel, submitLabel }) {
     race_color: initial?.race_color ?? "",
   }));
   const { busy, error, run } = useAction();
-  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  const set = (key: ChildField) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    setForm((f) => ({ ...f, [key]: e.target.value }));
 
   return (
     <form
       className="form"
       onSubmit={async (e) => {
         e.preventDefault();
-        const normalized = Object.fromEntries(
-          FIELDS.map((k) => [k, typeof form[k] === "string" && form[k].trim() === "" ? null : form[k].trim?.() ?? form[k]]),
-        );
+        const normalized: ChildData = Object.fromEntries(FIELDS.map((k) => [k, form[k].trim() || null]));
         let data = normalized;
         if (initial) {
           // PATCH: envia só o que mudou.
@@ -157,8 +166,8 @@ export default function Children() {
                 <td>{c.nickname ?? "—"}</td>
                 <td>{formatDate(c.birth_date)}</td>
                 <td>{ageFrom(c.birth_date)}</td>
-                <td>{SEX_LABELS[c.sex] ?? "—"}</td>
-                <td>{RACE_LABELS[c.race_color] ?? "—"}</td>
+                <td>{c.sex ? SEX_LABELS[c.sex] : "—"}</td>
+                <td>{c.race_color ? RACE_LABELS[c.race_color] : "—"}</td>
                 <td className="mono" title={c.id}>
                   {shortId(c.id)}
                 </td>
@@ -192,7 +201,7 @@ export default function Children() {
   );
 }
 
-export function ChildDetail({ id }) {
+export function ChildDetail({ id }: { id: string }) {
   const child = useAsync(() => api.getChild(id), [id]);
   const users = useAsync(() => api.childUsers(id), [id]);
   const allUsers = useAsync(() => api.listUsers(), []);
@@ -258,9 +267,9 @@ export function ChildDetail({ id }) {
               {formatDate(c.birth_date)} ({ageFrom(c.birth_date)} anos)
             </dd>
             <dt>Sexo</dt>
-            <dd>{SEX_LABELS[c.sex] ?? "—"}</dd>
+            <dd>{c.sex ? SEX_LABELS[c.sex] : "—"}</dd>
             <dt>Raça/cor</dt>
-            <dd>{RACE_LABELS[c.race_color] ?? "—"}</dd>
+            <dd>{c.race_color ? RACE_LABELS[c.race_color] : "—"}</dd>
           </dl>
         </div>
 

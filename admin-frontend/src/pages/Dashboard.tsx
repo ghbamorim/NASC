@@ -1,5 +1,5 @@
-import { api } from "../api.js";
-import { Link, useAsync } from "../lib.jsx";
+import { api } from "../api";
+import { Link, useAsync } from "../lib";
 
 export default function Dashboard() {
   const health = useAsync(() => api.health(), []);

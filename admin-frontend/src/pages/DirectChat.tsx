@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { api, describeError } from "../api.js";
-import ChatView, { makeMessage } from "../components/ChatView.jsx";
-import { CopyButton, useSession } from "../lib.jsx";
+import { api, describeError } from "../api";
+import ChatView, { makeMessage, type ChatMessage } from "../components/ChatView";
+import { CopyButton, useSession } from "../lib";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -10,9 +10,9 @@ export default function DirectChat() {
   const [busy, setBusy] = useState(false);
   const [resumeId, setResumeId] = useState("");
 
-  const push = (...msgs) => setState((s) => ({ ...s, messages: [...s.messages, ...msgs] }));
+  const push = (...msgs: ChatMessage[]) => setState((s) => ({ ...s, messages: [...s.messages, ...msgs] }));
 
-  async function send(text) {
+  async function send(text: string) {
     push(makeMessage("user", text));
     setBusy(true);
     try {
@@ -27,13 +27,13 @@ export default function DirectChat() {
         messages: [...s.messages, makeMessage("assistant", result.data.response, { meta: `${(result.duration / 1000).toFixed(1)}s` })],
       }));
     } catch (error) {
-      push(makeMessage("assistant", `Falha de conexão: ${error.message}`, { failed: true }));
+      push(makeMessage("assistant", `Falha de conexão: ${(error as Error).message}`, { failed: true }));
     } finally {
       setBusy(false);
     }
   }
 
-  function reset(id = null, notice = "Nova conversa") {
+  function reset(id: string | null = null, notice = "Nova conversa") {
     setState({ conversationId: id, messages: [makeMessage("notice", notice)] });
   }
 
