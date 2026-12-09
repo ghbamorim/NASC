@@ -4,7 +4,7 @@ from fastapi import APIRouter, Response, status
 
 from app.core.auth import CurrentAdminUser
 from app.core.dependencies.database import DbSession
-from app.schemas.patient import PatientResponse
+from app.schemas.patient import LinkedPatientResponse
 from app.schemas.user import UserCreate, UserPatch, UserResponse, UserUpdate
 from app.services.patient import PatientService
 from app.services.user import UserService
@@ -56,9 +56,12 @@ async def delete_user(user_id: UUID, db: DbSession, _: CurrentAdminUser) -> Resp
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.get("/{user_id}/patients", response_model=list[PatientResponse])
+@router.get("/{user_id}/patients", response_model=list[LinkedPatientResponse])
 async def get_patients_by_user(
     user_id: UUID, db: DbSession, _: CurrentAdminUser
-) -> list[PatientResponse]:
-    patients = await PatientService(db).get_patients_by_user(user_id)
-    return [PatientResponse.model_validate(patient) for patient in patients]
+) -> list[LinkedPatientResponse]:
+    links = await PatientService(db).get_patients_by_user(user_id)
+    return [
+        LinkedPatientResponse.of(patient, relationship)
+        for patient, relationship in links
+    ]

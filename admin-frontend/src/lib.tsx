@@ -12,7 +12,7 @@ import {
 } from "react";
 import { ApiError } from "./api";
 import type { ChatMessage } from "./components/ChatView";
-import type { ChannelMessagePayload, RaceColor, Sex } from "./types";
+import type { ChannelMessagePayload, PatientRelationship, RaceColor, Sex } from "./types";
 
 // ---------- Roteamento por hash (#/users/123) ----------
 
@@ -195,6 +195,35 @@ export function CopyButton({ value, label = "Copiar" }: { value: string | null |
 }
 
 export const SEX_LABELS: Record<Sex, string> = { male: "Masculino", female: "Feminino" };
+export const RELATIONSHIP_LABELS: Record<PatientRelationship, string> = {
+  self: "O próprio usuário",
+  child: "Filho(a)",
+  sibling: "Irmão(ã)",
+  grandchild: "Neto(a)",
+  nephew_niece: "Sobrinho(a)",
+  ward: "Sob cuidado",
+};
+
+export function RelationshipSelect({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: PatientRelationship | "";
+  onChange: (value: PatientRelationship) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <select required value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as PatientRelationship)}>
+      {value === "" && <option value="">Vínculo...</option>}
+      {Object.entries(RELATIONSHIP_LABELS).map(([v, l]) => (
+        <option key={v} value={v}>
+          {l}
+        </option>
+      ))}
+    </select>
+  );
+}
 export const RACE_LABELS: Record<RaceColor, string> = {
   white: "Branca",
   black: "Preta",

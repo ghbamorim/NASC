@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 import scripts.seed_patients as seed
 from app.models.patient import Patient
@@ -28,9 +28,19 @@ async def test_seed_links_patient_to_oldest_admin(sessionmaker, monkeypatch, cap
     await seed.seed_patients()
     assert "Created patient" in capsys.readouterr().out
     await seed.seed_patients()
-    assert "already exists" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "already exists" in out
+    assert "Linked" not in out
+
+    # A missing link is created again for an existing patient.
+    async with sessionmaker() as db, db.begin():
+        await db.execute(delete(PatientUser))
+    await seed.seed_patients()
+    assert "Linked" in capsys.readouterr().out
 
     async with sessionmaker() as db:
         assert await db.scalar(select(func.count()).select_from(Patient)) == 1
         links = (await db.scalars(select(PatientUser))).all()
-        assert [link.user_id for link in links] == [older.id]
+        assert [(link.user_id, link.relationship) for link in links] == [
+            (older.id, "child")
+        ]

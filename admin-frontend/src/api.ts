@@ -6,7 +6,10 @@ import type {
   ChannelMessagePayload,
   ChannelMessageResponse,
   ChatResponse,
+  LinkedPatient,
+  LinkedUser,
   Patient,
+  PatientRelationship,
   PatientCondition,
   ClinicalCondition,
   ConditionCategory,
@@ -175,7 +178,7 @@ export const api = {
   createUser: (data: Body) => request<User>("POST", "/users", { body: data }),
   patchUser: (id: string, data: Body) => request<User>("PATCH", `/users/${id}`, { body: data }),
   deleteUser: (id: string) => request("DELETE", `/users/${id}`),
-  userPatients: (id: string) => request<Patient[]>("GET", `/users/${id}/patients`),
+  userPatients: (id: string) => request<LinkedPatient[]>("GET", `/users/${id}/patients`),
 
   // Canais do usuário
   userChannels: (id: string) => request<UserChannel[]>("GET", `/users/${id}/channels`),
@@ -189,8 +192,9 @@ export const api = {
   createPatient: (data: Body) => request<Patient>("POST", "/patients", { body: data }),
   patchPatient: (id: string, data: Body) => request<Patient>("PATCH", `/patients/${id}`, { body: data }),
   deletePatient: (id: string) => request("DELETE", `/patients/${id}`),
-  patientUsers: (id: string) => request<User[]>("GET", `/patients/${id}/users`),
-  linkPatientUser: (patientId: string, userId: string) => request("PUT", `/patients/${patientId}/users/${userId}`),
+  patientUsers: (id: string) => request<LinkedUser[]>("GET", `/patients/${id}/users`),
+  linkPatientUser: (patientId: string, userId: string, relationship: PatientRelationship) =>
+    request("PUT", `/patients/${patientId}/users/${userId}`, { body: { relationship } }),
   unlinkPatientUser: (patientId: string, userId: string) => request("DELETE", `/patients/${patientId}/users/${userId}`),
   patientConditions: (id: string) => request<PatientCondition[]>("GET", `/patients/${id}/conditions`),
   addPatientCondition: (patientId: string, conditionId: string) =>

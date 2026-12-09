@@ -17,7 +17,8 @@ async def setup_patient_and_condition(api, **condition_changes) -> tuple[dict, d
         "/clinical-conditions", json=condition(category["id"], **condition_changes)
     )
     patient = await api.post(
-        "/patients", json={"name": "Ana", "birth_date": "2018-05-10"}
+        "/patients",
+        json={"name": "Ana", "birth_date": "2018-05-10", "relationship": "child"},
     )
     return patient.json(), created.json()
 
@@ -80,7 +81,9 @@ async def test_service_lets_linked_users_manage_their_patient(api, admin, db):
     patient_id, condition_id = UUID(patient_json["id"]), UUID(cond_json["id"])
     guardian = await add_user(db, "guardian@example.com")
     stranger = await add_user(db, "stranger@example.com")
-    db.add(PatientUser(patient_id=patient_id, user_id=guardian.id))
+    db.add(
+        PatientUser(patient_id=patient_id, user_id=guardian.id, relationship="child")
+    )
     await db.flush()
     service = PatientConditionService(db)
 

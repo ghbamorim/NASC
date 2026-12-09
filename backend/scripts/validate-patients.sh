@@ -137,7 +137,9 @@ admin 201 "Cadastrar primeiro paciente" \
         "birth_date": "2020-05-10",
         "nickname": "Teste",
         "sex": "male",
-        "race_color": "brown"
+        "race_color": "brown",
+        "user_id": "'"$U1"'",
+        "relationship": "child"
     }'
 
 PATIENTS+=("$(jq -er '.id' "$BODY")")
@@ -147,7 +149,9 @@ admin 201 "Cadastrar segundo paciente" \
     -X POST "$BASE_URL/patients" \
     -d '{
         "name": "Patient Test 2",
-        "birth_date": "2021-08-15"
+        "birth_date": "2021-08-15",
+        "user_id": "'"$U1"'",
+        "relationship": "ward"
     }'
 
 PATIENTS+=("$(jq -er '.id' "$BODY")")
@@ -223,16 +227,35 @@ echo
 echo "=== RELACIONAMENTO N:N ==="
 
 admin 204 "Vincular cuidador 1 ao paciente 1" \
-    -X PUT "$BASE_URL/patients/$C1/users/$U1"
+    -X PUT "$BASE_URL/patients/$C1/users/$U1" \
+    -d '{"relationship": "child"}'
 
 admin 204 "Vincular cuidador 2 ao paciente 1" \
-    -X PUT "$BASE_URL/patients/$C1/users/$U2"
+    -X PUT "$BASE_URL/patients/$C1/users/$U2" \
+    -d '{"relationship": "child"}'
 
 admin 204 "Vincular cuidador 1 ao paciente 2" \
-    -X PUT "$BASE_URL/patients/$C2/users/$U1"
+    -X PUT "$BASE_URL/patients/$C2/users/$U1" \
+    -d '{"relationship": "child"}'
 
 admin 204 "Repetir vínculo existente" \
-    -X PUT "$BASE_URL/patients/$C1/users/$U1"
+    -X PUT "$BASE_URL/patients/$C1/users/$U1" \
+    -d '{"relationship": "child"}'
+
+admin 204 "Vincular cuidador 2 como o próprio paciente 2" \
+    -X PUT "$BASE_URL/patients/$C2/users/$U2" \
+    -d '{"relationship": "self"}'
+
+admin 409 "Impedir segundo usuário como o próprio paciente 2" \
+    -X PUT "$BASE_URL/patients/$C2/users/$U1" \
+    -d '{"relationship": "self"}'
+
+admin 409 "Impedir cuidador 2 como outro paciente" \
+    -X PUT "$BASE_URL/patients/$C1/users/$U2" \
+    -d '{"relationship": "self"}'
+
+admin 204 "Remover vínculo próprio do cuidador 2" \
+    -X DELETE "$BASE_URL/patients/$C2/users/$U2"
 
 admin 200 "Consultar cuidadores do paciente 1" \
     "$BASE_URL/patients/$C1/users"
@@ -313,7 +336,8 @@ ordinary "Impedir exclusão" \
     -X DELETE "$BASE_URL/patients/$C1"
 
 ordinary "Impedir criação de vínculo" \
-    -X PUT "$BASE_URL/patients/$C1/users/$U2"
+    -X PUT "$BASE_URL/patients/$C1/users/$U2" \
+    -d '{"relationship": "child"}'
 
 ordinary "Impedir remoção de vínculo" \
     -X DELETE "$BASE_URL/patients/$C1/users/$U1"

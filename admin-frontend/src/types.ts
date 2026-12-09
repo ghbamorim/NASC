@@ -8,6 +8,7 @@ export interface User {
 
 export type Sex = "male" | "female";
 export type RaceColor = "white" | "black" | "brown" | "yellow" | "indigenous";
+export type PatientRelationship = "self" | "child" | "sibling" | "grandchild" | "nephew_niece" | "ward";
 
 export interface Patient {
   id: string;
@@ -16,6 +17,16 @@ export interface Patient {
   birth_date: string;
   sex: Sex | null;
   race_color: RaceColor | null;
+}
+
+// Paciente visto a partir de um usuário, com o vínculo do usuário com ele.
+export interface LinkedPatient extends Patient {
+  relationship: PatientRelationship;
+}
+
+// Usuário visto a partir de um paciente, com o vínculo dele com o paciente.
+export interface LinkedUser extends User {
+  relationship: PatientRelationship;
 }
 
 export interface UserChannel {

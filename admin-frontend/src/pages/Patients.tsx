@@ -1,6 +1,6 @@
 import { useMemo, useState, type ChangeEvent } from "react";
 import { api } from "../api";
-import type { Patient } from "../types";
+import type { Patient, PatientRelationship } from "../types";
 import {
   ageFrom,
   CopyButton,
@@ -10,6 +10,7 @@ import {
   Modal,
   navigate,
   RACE_LABELS,
+  RelationshipSelect,
   SEX_LABELS,
   shortId,
   useAction,
@@ -18,7 +19,7 @@ import {
 
 const FIELDS = ["name", "birth_date", "nickname", "sex", "race_color"] as const;
 type PatientField = (typeof FIELDS)[number];
-type PatientData = Partial<Record<PatientField, string | null>>;
+type PatientData = Partial<Record<PatientField | "user_id" | "relationship", string | null>>;
 const today = () => new Date().toISOString().slice(0, 10);
 
 interface PatientFormProps {
@@ -26,9 +27,14 @@ interface PatientFormProps {
   onSubmit: (data: PatientData) => Promise<void>;
   onCancel?: () => void;
   submitLabel: string;
+  /** Creation also links the patient to a user (the logged-in one by default). */
+  withLink?: boolean;
 }
 
-export function PatientForm({ initial, onSubmit, onCancel, submitLabel }: PatientFormProps) {
+export function PatientForm({ initial, onSubmit, onCancel, submitLabel, withLink }: PatientFormProps) {
+  const [userId, setUserId] = useState("");
+  const [relationship, setRelationship] = useState<PatientRelationship | "">("");
+  const users = useAsync(() => (withLink ? api.listUsers() : Promise.resolve([])), [withLink]);
   const [form, setForm] = useState<Record<PatientField, string>>(() => ({
     name: initial?.name ?? "",
     birth_date: initial?.birth_date ?? "",
@@ -51,6 +57,7 @@ export function PatientForm({ initial, onSubmit, onCancel, submitLabel }: Patien
           // PATCH: envia só o que mudou.
           data = Object.fromEntries(FIELDS.filter((k) => normalized[k] !== (initial[k] ?? null)).map((k) => [k, normalized[k]]));
         }
+        if (withLink) data = { ...data, user_id: userId || null, relationship: relationship || null };
         await run(() => onSubmit(data)).catch(() => {});
       }}
     >
@@ -90,6 +97,25 @@ export function PatientForm({ initial, onSubmit, onCancel, submitLabel }: Patien
           </select>
         </label>
       </div>
+      {withLink && (
+        <div className="grid-2 tight">
+          <label>
+            Usuário associado
+            <select value={userId} onChange={(e) => setUserId(e.target.value)}>
+              <option value="">Eu (usuário logado)</option>
+              {(users.data ?? []).map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.email}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Vínculo
+            <RelationshipSelect value={relationship} onChange={setRelationship} />
+          </label>
+        </div>
+      )}
       <ErrorBox error={error} />
       <div className="form-actions">
         {onCancel && (
@@ -187,6 +213,7 @@ export default function Patients() {
       {creating && (
         <Modal title="Novo paciente" onClose={() => setCreating(false)}>
           <PatientForm
+            withLink
             submitLabel="Criar"
             onCancel={() => setCreating(false)}
             onSubmit={async (data) => {
@@ -303,6 +330,7 @@ export function PatientDetail({ id }: { id: string }) {
   const allUsers = useAsync(() => api.listUsers(), []);
   const [editing, setEditing] = useState(false);
   const [selected, setSelected] = useState("");
+  const [relationship, setRelationship] = useState<PatientRelationship | "">("");
   const action = useAction();
 
   if (patient.error) {
@@ -376,6 +404,18 @@ export function PatientDetail({ id }: { id: string }) {
             {(users.data ?? []).map((u) => (
               <li key={u.id}>
                 <Link to={`/users/${u.id}`}>{u.email}</Link>
+                <RelationshipSelect
+                  value={u.relationship}
+                  disabled={action.busy}
+                  onChange={(value) =>
+                    action
+                      .run(async () => {
+                        await api.linkPatientUser(c.id, u.id, value);
+                        users.reload();
+                      })
+                      .catch(() => {})
+                  }
+                />
                 <button
                   className="danger small"
                   disabled={action.busy}
@@ -398,11 +438,12 @@ export function PatientDetail({ id }: { id: string }) {
             className="row"
             onSubmit={(e) => {
               e.preventDefault();
-              if (!selected) return;
+              if (!selected || !relationship) return;
               action
                 .run(async () => {
-                  await api.linkPatientUser(c.id, selected);
+                  await api.linkPatientUser(c.id, selected, relationship);
                   setSelected("");
+                  setRelationship("");
                   users.reload();
                 })
                 .catch(() => {});
@@ -416,7 +457,8 @@ export function PatientDetail({ id }: { id: string }) {
                 </option>
               ))}
             </select>
-            <button type="submit" disabled={!selected || action.busy}>
+            <RelationshipSelect value={relationship} onChange={setRelationship} />
+            <button type="submit" disabled={!selected || !relationship || action.busy}>
               Associar
             </button>
           </form>

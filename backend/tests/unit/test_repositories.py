@@ -23,7 +23,12 @@ pytestmark = pytest.mark.anyio
 
 def patient_data(**fields: Any) -> PatientCreate:
     return PatientCreate(
-        **{"name": "Benício", "birth_date": date(2020, 5, 1), **fields}
+        **{
+            "name": "Benício",
+            "birth_date": date(2020, 5, 1),
+            "relationship": "child",
+            **fields,
+        }
     )
 
 
@@ -90,10 +95,15 @@ async def test_patient_user_repository(db):
     patient = await PatientRepository(db).create(patient_data())
     repository = PatientUserRepository(db)
 
-    link = await repository.create(patient.id, user.id)
+    link = await repository.create(patient.id, user.id, "self")
     assert await repository.get(patient.id, user.id) is link
     assert await repository.get_users_by_patient(patient.id) == [user]
     assert await repository.get_patients_by_user(user.id) == [patient]
+    assert await repository.get_user_links(patient.id) == [(user, "self")]
+    assert await repository.get_patient_links(user.id) == [(patient, "self")]
+    assert await repository.get_self_links(patient.id, uuid4()) == [link]
+    assert await repository.get_self_links(uuid4(), user.id) == [link]
+    assert await repository.get_self_links(uuid4(), uuid4()) == []
 
     await repository.delete(link)
     assert await repository.get(patient.id, user.id) is None

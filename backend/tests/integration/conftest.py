@@ -110,12 +110,11 @@ async def mother_factory(
                     "birth_date": seed.birth_date.isoformat(),
                     "nickname": seed.nickname,
                     "sex": seed.sex,
+                    "user_id": user_id,
+                    "relationship": "child",
                 },
             )
             assert response.status_code == 201, response.text
-            patient_id = response.json()["id"]
-            response = await admin_client.put(f"/patients/{patient_id}/users/{user_id}")
-            assert response.status_code == 204, response.text
         client = _client(app)
         clients.append(client)
         await _login(client, email, password)

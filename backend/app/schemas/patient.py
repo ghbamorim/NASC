@@ -4,6 +4,8 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.patient import RaceColor, Sex
+from app.models.patient_user import PatientRelationship
+from app.schemas.user import UserResponse
 
 
 class BasePatient(BaseModel):
@@ -22,7 +24,12 @@ class BasePatient(BaseModel):
 
 
 class PatientCreate(BasePatient):
-    pass
+    user_id: UUID | None = None
+    """User to link the new patient to; the logged-in user when omitted."""
+    relationship: PatientRelationship
+
+
+LINK_FIELDS = {"user_id", "relationship"}
 
 
 class PatientUpdate(BasePatient):
@@ -63,3 +70,25 @@ class PatientResponse(BasePatient):
             - self.birth_date.year
             - ((today.month, today.day) < (self.birth_date.month, self.birth_date.day))
         )
+
+
+class PatientUserLink(BaseModel):
+    relationship: PatientRelationship
+
+
+class LinkedPatientResponse(PatientResponse):
+    relationship: PatientRelationship
+
+    @classmethod
+    def of(cls, patient: object, relationship: str) -> "LinkedPatientResponse":
+        data = PatientResponse.model_validate(patient).model_dump()
+        return cls.model_validate(data | {"relationship": relationship})
+
+
+class LinkedUserResponse(UserResponse):
+    relationship: PatientRelationship
+
+    @classmethod
+    def of(cls, user: object, relationship: str) -> "LinkedUserResponse":
+        data = UserResponse.model_validate(user).model_dump()
+        return cls.model_validate(data | {"relationship": relationship})

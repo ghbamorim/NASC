@@ -6,7 +6,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import NotFoundError
 from app.core.load_from_pydantic import LoadFromPydantic
 from app.models.patient import Patient
-from app.schemas.patient import PatientCreate, PatientPatch, PatientUpdate
+from app.schemas.patient import (
+    LINK_FIELDS,
+    PatientCreate,
+    PatientPatch,
+    PatientUpdate,
+)
 
 
 class PatientRepository(LoadFromPydantic):
@@ -14,7 +19,7 @@ class PatientRepository(LoadFromPydantic):
         self.db = db
 
     async def create(self, patient: PatientCreate) -> Patient:
-        result = Patient(**patient.model_dump())
+        result = Patient(**patient.model_dump(exclude=LINK_FIELDS))
 
         self.db.add(result)
         await self.db.flush()

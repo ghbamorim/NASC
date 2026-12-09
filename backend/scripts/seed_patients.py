@@ -11,7 +11,9 @@ from sqlalchemy import select
 
 from app.core.dependencies.database import SessionLocal
 from app.models.patient import Patient, Sex
+from app.models.patient_user import PatientRelationship
 from app.models.user import User
+from app.repositories.patient_user import PatientUserRepository
 from app.schemas.patient import PatientCreate
 from app.services.patient import PatientService
 
@@ -22,6 +24,7 @@ PATIENTS = [
         nickname="Benício",
         sex=Sex.MALE,
         race_color=None,
+        relationship=PatientRelationship.CHILD,
     ),
 ]
 
@@ -43,11 +46,16 @@ async def seed_patients() -> None:
                 )
             )
             if patient is None:
-                patient = await service.create_patient(data)
+                await service.create_patient(data, admin)
                 print(f"Created patient {data.name}.")
             else:
                 print(f"Skipped patient {data.name}: already exists.")
-            await service.link_user(patient.id, admin.id)
+                if (
+                    await PatientUserRepository(db).get(patient.id, admin.id)
+                    is not None
+                ):
+                    continue
+                await service.link_user(patient.id, admin.id, data.relationship)
             print(f"Linked {data.name} to {admin.email}.")
 
 
