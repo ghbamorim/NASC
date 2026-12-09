@@ -1,9 +1,10 @@
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.load_from_pydantic import LoadFromPydantic
+from app.models.child_condition import ChildCondition
 from app.models.clinical_condition import ClinicalCondition
 from app.schemas.clinical_condition import (
     ClinicalConditionCreate,
@@ -46,6 +47,10 @@ class ClinicalConditionRepository(LoadFromPydantic):
         self.load_from_pydantic(condition, data, exclude_unset=is_patch)
         await self.db.flush()
         return condition
+
+    async def is_used(self, condition_id: UUID) -> bool:
+        stmt = select(func.count()).where(ChildCondition.condition_id == condition_id)
+        return bool(await self.db.scalar(stmt))
 
     async def delete(self, condition: ClinicalCondition) -> None:
         await self.db.delete(condition)
