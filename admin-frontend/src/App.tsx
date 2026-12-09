@@ -13,7 +13,7 @@ import {
 } from "./lib";
 import Audio from "./pages/Audio";
 import ChannelChat from "./pages/ChannelChat";
-import Children, { ChildDetail } from "./pages/Children";
+import Patients, { PatientDetail } from "./pages/Patients";
 import Conditions from "./pages/Conditions";
 import Dashboard from "./pages/Dashboard";
 import DirectChat from "./pages/DirectChat";
@@ -23,7 +23,7 @@ import Users from "./pages/Users";
 const NAV = [
   { to: "/", label: "Painel", icon: "◧", admin: true },
   { to: "/users", label: "Usuários", icon: "👤", admin: true },
-  { to: "/children", label: "Crianças", icon: "🧒", admin: true },
+  { to: "/patients", label: "Pacientes", icon: "🧒", admin: true },
   { to: "/conditions", label: "Condições", icon: "🩺", admin: true },
   { to: "/chat", label: "Chat direto", icon: "💬" },
   { to: "/channel", label: "Chat via canal", icon: "✈" },
@@ -100,8 +100,8 @@ function matchRoute(path: string, isAdmin: boolean) {
     isAdmin ? el : <section className="page"><p className="error">Esta área exige privilégios de administrador.</p></section>;
   if (parts[0] === "users" && parts[1]) return adminOnly(<UserDetail key={parts[1]} id={parts[1]} />);
   if (parts[0] === "users") return adminOnly(<Users />);
-  if (parts[0] === "children" && parts[1]) return adminOnly(<ChildDetail key={parts[1]} id={parts[1]} />);
-  if (parts[0] === "children") return adminOnly(<Children />);
+  if (parts[0] === "patients" && parts[1]) return adminOnly(<PatientDetail key={parts[1]} id={parts[1]} />);
+  if (parts[0] === "patients") return adminOnly(<Patients />);
   if (parts[0] === "conditions") return adminOnly(<Conditions />);
   if (parts[0] === "chat") return <DirectChat />;
   if (parts[0] === "channel") return <ChannelChat />;

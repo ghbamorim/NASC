@@ -14,20 +14,20 @@ from pydantic_evals.evaluators import Evaluator, EvaluatorContext, EvaluatorOutp
 
 
 @dataclass(frozen=True)
-class ChildSeed:
+class PatientSeed:
     name: str
     birth_date: date
     nickname: str | None = None
     sex: str | None = None
 
 
-type MotherFactory = Callable[[list[ChildSeed]], Awaitable[AsyncClient]]
+type MotherFactory = Callable[[list[PatientSeed]], Awaitable[AsyncClient]]
 
 FALLBACK_MESSAGE = "Não consegui gerar uma resposta confiável"
 
 
 class Conversation(BaseModel):
-    registered_children: list[ChildSeed]
+    registered_patients: list[PatientSeed]
     turns: list[str]
     today: date = Field(default_factory=date.today)
 
@@ -64,10 +64,10 @@ def captured_models() -> Iterator[list[str]]:
 
 
 def conversation_task(mother_factory: MotherFactory):
-    """Seed a mother and her children, then play every turn against POST /chat."""
+    """Seed a mother and her patients, then play every turn against POST /chat."""
 
     async def run(conversation: Conversation) -> Transcript:
-        client = await mother_factory(conversation.registered_children)
+        client = await mother_factory(conversation.registered_patients)
         conversation_id = None
         turns: list[Turn] = []
         for number, message in enumerate(conversation.turns, start=1):

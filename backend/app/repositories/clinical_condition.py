@@ -4,8 +4,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.load_from_pydantic import LoadFromPydantic
-from app.models.child_condition import ChildCondition
 from app.models.clinical_condition import ClinicalCondition
+from app.models.patient_condition import PatientCondition
 from app.schemas.clinical_condition import (
     ClinicalConditionCreate,
     ClinicalConditionPatch,
@@ -49,7 +49,7 @@ class ClinicalConditionRepository(LoadFromPydantic):
         return condition
 
     async def is_used(self, condition_id: UUID) -> bool:
-        stmt = select(func.count()).where(ChildCondition.condition_id == condition_id)
+        stmt = select(func.count()).where(PatientCondition.condition_id == condition_id)
         return bool(await self.db.scalar(stmt))
 
     async def delete(self, condition: ClinicalCondition) -> None:

@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 
 const API = process.env.NASC_API_URL ?? "http://127.0.0.1:8000";
-const apiPaths = ["/auth", "/users", "/children", "/chat", "/channel-messages", "/audio", "/health", "/openapi.json"];
+const apiPaths = ["/auth", "/users", "/patients", "/chat", "/channel-messages", "/audio", "/health", "/openapi.json"];
 
 // O FastAPI serve o build em /frontend (StaticFiles em backend/app/main.py).
 export default defineConfig({
