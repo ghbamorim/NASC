@@ -1,9 +1,9 @@
-"""Registered pipeline capabilities, in hook order. Add new capabilities here."""
+"""Registered pipeline capabilities, in call order. Add new capabilities here."""
 
-from app.capabilities.patients.capability import PATIENTS
+from app.capabilities.patients.capability import PatientsCapability
 from app.pipeline.capability import Capability, Stage, capability_rules
 
-CAPABILITIES: tuple[Capability, ...] = (PATIENTS,)
+CAPABILITIES: tuple[type[Capability], ...] = (PatientsCapability,)
 
 
 def rules_for(stage: Stage) -> str:

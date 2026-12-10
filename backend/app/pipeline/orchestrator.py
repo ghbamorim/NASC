@@ -1,6 +1,7 @@
 import logging
 from typing import Any
 
+from app.pipeline.capability import Outcome
 from app.pipeline.checks import check_identifiers
 from app.pipeline.context import PipelineContext, PipelineResult
 from app.pipeline.contracts import DraftResponse, Interpretation, ReviewDecision
@@ -22,10 +23,11 @@ FALLBACK_MESSAGE = (
 
 
 class ChatPipeline:
-    """interpret (LLM) -> check (code) -> respond (LLM) -> check (code) -> judge (LLM).
+    """interpret (LLM) -> decide (code) -> respond (LLM) -> check (code) -> finish
+    (code) -> judge (LLM).
 
-    Capability rules run through the hooks of context.turns. Any rejection feeds the
-    next attempt; nothing is sent without full approval.
+    Capability rules run through the methods of context.capabilities. Any rejection
+    feeds the next attempt; nothing is sent without full approval.
     """
 
     def __init__(
@@ -45,27 +47,15 @@ class ChatPipeline:
     async def run(self, context: PipelineContext) -> PipelineResult:
         attempts: list[dict[str, Any]] = []
         interpretation: Interpretation | None = None
-        turns = context.turns
 
         for number in range(1, self.max_attempts + 1):
             if interpretation is None:
-                interpretation = await self.interpreter.interpret(context, attempts)
-                issues = [
-                    i for t in turns for i in t.check_interpretation(interpretation)
-                ]
-                if issues:
-                    self._reject(
-                        attempts, number, "interpretation", issues, interpretation
-                    )
-                    interpretation = None
+                interpretation = await self._interpret(context, attempts, number)
+                if interpretation is None:
                     continue
-                for turn in turns:
-                    interpretation = turn.refine(interpretation, context)
 
             draft = await self.responder.respond(context, interpretation, attempts)
-            issues = check_identifiers(draft.message) + [
-                i for t in turns for i in t.check_draft(draft, interpretation)
-            ]
+            issues = self._check(context, draft, interpretation)
             if issues:
                 self._reject(
                     attempts,
@@ -77,15 +67,13 @@ class ChatPipeline:
                 )
                 continue
 
-            message = draft.message
-            for turn in turns:
-                message = turn.render(message, interpretation)
+            message, outcomes = self._finish(context, draft, interpretation)
             review = await self.judge.review(context, interpretation, message)
             logger.info(
                 "PIPELINE_REVIEW attempt=%d decision=%s", number, review.decision
             )
             if review.decision == ReviewDecision.APPROVE:
-                return self._result(context, interpretation, draft, message)
+                return self._result(context, outcomes, message)
 
             self._reject(
                 attempts,
@@ -100,6 +88,43 @@ class ChatPipeline:
 
         logger.warning("PIPELINE_EXHAUSTED attempts=%d", self.max_attempts)
         return PipelineResult(message=FALLBACK_MESSAGE, approved=False)
+
+    async def _interpret(
+        self, context: PipelineContext, attempts: list[dict[str, Any]], number: int
+    ) -> Interpretation | None:
+        """Interpret the message and apply every capability's rules to it."""
+        interpretation = await self.interpreter.interpret(context, attempts)
+        issues: list[str] = []
+        for capability in context.capabilities:
+            decision = capability.decide(interpretation, context)
+            issues += decision.issues
+            interpretation = decision.interpretation
+        if issues:
+            self._reject(attempts, number, "interpretation", issues, interpretation)
+            return None
+        return interpretation
+
+    @staticmethod
+    def _check(
+        context: PipelineContext, draft: DraftResponse, interpretation: Interpretation
+    ) -> list[str]:
+        issues = check_identifiers(draft.message)
+        for capability in context.capabilities:
+            issues += capability.check(draft, interpretation)
+        return issues
+
+    @staticmethod
+    def _finish(
+        context: PipelineContext, draft: DraftResponse, interpretation: Interpretation
+    ) -> tuple[str, list[Outcome]]:
+        """Each capability composes on top of the message of the previous one."""
+        outcomes: list[Outcome] = []
+        message = draft.message
+        for capability in context.capabilities:
+            outcome = capability.finish(message, draft, interpretation)
+            outcomes.append(outcome)
+            message = outcome.message
+        return message, outcomes
 
     @staticmethod
     def _reject(
@@ -125,24 +150,15 @@ class ChatPipeline:
 
     @staticmethod
     def _result(
-        context: PipelineContext,
-        interpretation: Interpretation,
-        draft: DraftResponse,
-        message: str,
+        context: PipelineContext, outcomes: list[Outcome], message: str
     ) -> PipelineResult:
-        state = {
-            turn.name: turn_state
-            for turn in context.turns
-            if (turn_state := turn.state(interpretation, draft)) is not None
-        }
-        response_type = next(
-            (
-                kind
-                for turn in context.turns
-                if (kind := turn.response_type(interpretation, draft)) is not None
-            ),
-            "general",
-        )
+        state: dict[str, Any] = {}
+        response_type = "general"
+        for capability, outcome in zip(context.capabilities, outcomes, strict=True):
+            if outcome.state is not None:
+                state[capability.name] = outcome.state
+            if outcome.response_type is not None and response_type == "general":
+                response_type = outcome.response_type
         return PipelineResult(
             message=message,
             approved=True,

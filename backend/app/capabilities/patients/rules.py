@@ -1,7 +1,8 @@
 """Deterministic rules of the registered-patients capability.
 
-They work on PatientSelection, the capability's part of the interpretation, and return
-a new selection plus a reason when they change it.
+PatientRules holds the registered patients of one turn and works on PatientSelection,
+the capability's part of the interpretation. Rules that change a selection return the
+new selection plus a reason.
 """
 
 import re
@@ -58,25 +59,6 @@ class PatientSelection(BaseModel):
 type Change = tuple[PatientSelection, str] | None
 
 
-def check_selection(
-    selection: PatientSelection, patients: RegisteredPatients
-) -> list[str]:
-    refs = selection.patient_refs
-    issues: list[str] = []
-    unknown = [ref for ref in refs if ref not in patients.refs]
-    if unknown:
-        issues.append(f"patient_refs not registered: {', '.join(unknown)}")
-    if len(set(refs)) != len(refs):
-        issues.append("patient_refs contains duplicates")
-    reference = selection.patient_reference
-    if reference in (PatientReference.IDENTIFIED, PatientReference.AMBIGUOUS):
-        if not refs:
-            issues.append(f"patient_reference '{reference}' requires patient_refs")
-    elif refs:
-        issues.append(f"patient_reference '{reference}' must have empty patient_refs")
-    return issues
-
-
 def history_text(history: list[ModelMessage]) -> str:
     texts: list[str] = []
     for message in history:
@@ -96,143 +78,160 @@ def selected_option(message: str) -> int | None:
     return int(value) if value.isdigit() else OPTION_WORDS[value]
 
 
-def resolve_option_selection(
-    message: str, pending: list[str], patients: RegisteredPatients
-) -> Change:
-    """A bare option number refers to the options last shown, never to registry
-    order. A number with no matching option requires asking again."""
-    option = selected_option(message)
-    if option is None:
-        return None
-    if 1 <= option <= len(pending):
+class PatientRules:
+    """Rules on the registered patients of one turn."""
+
+    def __init__(self, patients: RegisteredPatients, pending: list[str]) -> None:
+        self.patients = patients
+        self.pending = pending
+        """Options presented in the previous reply, in presented order."""
+
+    def selection_issues(self, selection: PatientSelection) -> list[str]:
+        refs = selection.patient_refs
+        issues: list[str] = []
+        unknown = [ref for ref in refs if ref not in self.patients.refs]
+        if unknown:
+            issues.append(f"patient_refs not registered: {', '.join(unknown)}")
+        if len(set(refs)) != len(refs):
+            issues.append("patient_refs contains duplicates")
+        reference = selection.patient_reference
+        if reference in (PatientReference.IDENTIFIED, PatientReference.AMBIGUOUS):
+            if not refs:
+                issues.append(f"patient_reference '{reference}' requires patient_refs")
+        elif refs:
+            issues.append(
+                f"patient_reference '{reference}' must have empty patient_refs"
+            )
+        return issues
+
+    def resolve_option(self, message: str) -> Change:
+        """A bare option number refers to the options last shown, never to registry
+        order. A number with no matching option requires asking again."""
+        option = selected_option(message)
+        if option is None:
+            return None
+        if 1 <= option <= len(self.pending):
+            return (
+                PatientSelection(
+                    patient_reference=PatientReference.IDENTIFIED,
+                    patient_refs=[self.pending[option - 1]],
+                ),
+                f"the user selected option {option} of pending_clarification",
+            )
+        return (
+            PatientSelection(
+                patient_reference=PatientReference.AMBIGUOUS,
+                patient_refs=self.pending or self.patients.refs,
+            ),
+            (
+                f"option {option} matches no option currently offered, so the user "
+                "must choose again"
+            ),
+        )
+
+    def require_evidence(
+        self,
+        selection: PatientSelection,
+        message: str,
+        history: list[ModelMessage],
+    ) -> Change:
+        """An identified patient must be named in the message or the conversation, or
+        be an option the user was just asked to choose from. Otherwise ask to
+        confirm."""
+        if selection.patient_reference != PatientReference.IDENTIFIED:
+            return None
+        evidenced = (
+            self.patients.named_in(message)
+            | self.patients.named_in(history_text(history))
+            | set(self.pending)
+            | self.patients.self_refs  # the user is that patient: no naming needed
+        )
+        missing = [ref for ref in selection.patient_refs if ref not in evidenced]
+        if not missing:
+            return None
+        return (
+            PatientSelection(
+                patient_reference=PatientReference.AMBIGUOUS, patient_refs=missing
+            ),
+            (
+                "confirmation required because the child was not named in this "
+                "conversation"
+            ),
+        )
+
+    def single_patient(self, selection: PatientSelection) -> Change:
+        """With only one registered patient there is nothing to clarify."""
+        if (
+            len(self.patients.refs) != 1
+            or selection.patient_reference != PatientReference.AMBIGUOUS
+        ):
+            return None
         return (
             PatientSelection(
                 patient_reference=PatientReference.IDENTIFIED,
-                patient_refs=[pending[option - 1]],
+                patient_refs=self.patients.refs,
             ),
-            f"the user selected option {option} of pending_clarification",
+            "only one child is registered, so no confirmation is needed",
         )
-    return (
-        PatientSelection(
-            patient_reference=PatientReference.AMBIGUOUS,
-            patient_refs=pending or patients.refs,
-        ),
-        f"option {option} matches no option currently offered, so the user must choose "
-        + "again",
-    )
 
+    def registry_order(self, selection: PatientSelection) -> PatientSelection:
+        """Clarification options always follow registry order, not model order."""
+        chosen = set(selection.patient_refs)
+        ordered = [ref for ref in self.patients.refs if ref in chosen]
+        return selection.model_copy(update={"patient_refs": ordered})
 
-def require_patient_evidence(
-    selection: PatientSelection,
-    message: str,
-    history: list[ModelMessage],
-    pending: list[str],
-    patients: RegisteredPatients,
-) -> Change:
-    """An identified patient must be named in the message or the conversation, or be
-    an option the user was just asked to choose from. Otherwise ask to confirm."""
-    if selection.patient_reference != PatientReference.IDENTIFIED:
-        return None
-    evidenced = (
-        patients.named_in(message)
-        | patients.named_in(history_text(history))
-        | set(pending)
-        | patients.self_refs  # the user is that patient, so it needs no naming
-    )
-    missing = [ref for ref in selection.patient_refs if ref not in evidenced]
-    if not missing:
-        return None
-    return (
-        PatientSelection(
-            patient_reference=PatientReference.AMBIGUOUS, patient_refs=missing
-        ),
-        "confirmation required because the child was not named in this conversation",
-    )
+    def allowed_mentions(self, selection: PatientSelection) -> set[str]:
+        # The user may always be addressed: a self patient is the person talking.
+        match selection.patient_reference:
+            case PatientReference.IDENTIFIED:
+                return set(selection.patient_refs) | self.patients.self_refs
+            case PatientReference.ALL | PatientReference.NOT_REGISTERED:
+                return set(self.patients.refs)
+            case _:
+                return self.patients.self_refs
 
-
-def single_patient(selection: PatientSelection, patients: RegisteredPatients) -> Change:
-    """With only one registered patient there is nothing to clarify."""
-    if (
-        len(patients.refs) != 1
-        or selection.patient_reference != PatientReference.AMBIGUOUS
-    ):
-        return None
-    return (
-        PatientSelection(
-            patient_reference=PatientReference.IDENTIFIED, patient_refs=patients.refs
-        ),
-        "only one child is registered, so no confirmation is needed",
-    )
-
-
-def registry_order(
-    selection: PatientSelection, patients: RegisteredPatients
-) -> PatientSelection:
-    """Clarification options always follow registry order, not model order."""
-    chosen = set(selection.patient_refs)
-    ordered = [ref for ref in patients.refs if ref in chosen]
-    return selection.model_copy(update={"patient_refs": ordered})
-
-
-def allowed_mentions(
-    selection: PatientSelection, patients: RegisteredPatients
-) -> set[str]:
-    # The user may always be addressed: a self patient is the person talking.
-    match selection.patient_reference:
-        case PatientReference.IDENTIFIED:
-            return set(selection.patient_refs) | patients.self_refs
-        case PatientReference.ALL | PatientReference.NOT_REGISTERED:
-            return set(patients.refs)
-        case _:
-            return patients.self_refs
-
-
-def mentioned_refs(
-    message: str, declared: list[str], patients: RegisteredPatients
-) -> set[str]:
-    """Patients the message refers to: declared by the model or named in the text."""
-    return (set(declared) & set(patients.refs)) | patients.named_in(message)
-
-
-def check_mentions(
-    message: str,
-    mentioned: list[str],
-    selection: PatientSelection,
-    patients: RegisteredPatients,
-) -> list[str]:
-    issues: list[str] = []
-    if REF_PATTERN.search(message):
-        issues.append("Message exposes an internal child reference")
-    declared = set(mentioned)
-    unknown = declared - set(patients.refs)
-    if unknown:
-        issues.append(f"Declared children not registered: {', '.join(sorted(unknown))}")
-    # Names are detected by code, so a named patient counts as mentioned even when the
-    # model forgot to declare it; the declaration covers descriptions without names.
-    not_allowed = mentioned_refs(message, mentioned, patients) - allowed_mentions(
-        selection, patients
-    )
-    if not_allowed:
-        issues.append(
-            f"Message mentions children outside the interpretation "
-            f"'{selection.patient_reference}': "
-            + ", ".join(patients.get(ref).name for ref in sorted(not_allowed))
+    def mentioned_refs(self, message: str, declared: list[str]) -> set[str]:
+        """Patients the message refers to: declared by the model or named in it."""
+        return (set(declared) & set(self.patients.refs)) | self.patients.named_in(
+            message
         )
-    return issues
 
-
-def render_options(
-    message: str, selection: PatientSelection, patients: RegisteredPatients
-) -> str:
-    """Clarification options are rendered by code so their order is exact."""
-    if selection.patient_reference != PatientReference.AMBIGUOUS:
-        return message
-    refs = selection.patient_refs
-    if len(refs) == 1:
-        options = f"• {patients.describe(refs[0])}"
-    else:
-        options = "\n".join(
-            f"{number}. {patients.describe(ref)}"
-            for number, ref in enumerate(refs, start=1)
+    def check_mentions(
+        self, message: str, mentioned: list[str], selection: PatientSelection
+    ) -> list[str]:
+        issues: list[str] = []
+        if REF_PATTERN.search(message):
+            issues.append("Message exposes an internal child reference")
+        declared = set(mentioned)
+        unknown = declared - set(self.patients.refs)
+        if unknown:
+            issues.append(
+                f"Declared children not registered: {', '.join(sorted(unknown))}"
+            )
+        # Names are detected by code, so a named patient counts as mentioned even when
+        # the model forgot to declare it; the declaration covers descriptions without
+        # names.
+        not_allowed = self.mentioned_refs(message, mentioned) - self.allowed_mentions(
+            selection
         )
-    return f"{message.rstrip()}\n\n{options}"
+        if not_allowed:
+            issues.append(
+                f"Message mentions children outside the interpretation "
+                f"'{selection.patient_reference}': "
+                + ", ".join(self.patients.get(ref).name for ref in sorted(not_allowed))
+            )
+        return issues
+
+    def render_options(self, message: str, selection: PatientSelection) -> str:
+        """Clarification options are rendered by code so their order is exact."""
+        if selection.patient_reference != PatientReference.AMBIGUOUS:
+            return message
+        refs = selection.patient_refs
+        if len(refs) == 1:
+            options = f"• {self.patients.describe(refs[0])}"
+        else:
+            lines: list[str] = []
+            for number, ref in enumerate(refs, start=1):
+                lines.append(f"{number}. {self.patients.describe(ref)}")
+            options = "\n".join(lines)
+        return f"{message.rstrip()}\n\n{options}"

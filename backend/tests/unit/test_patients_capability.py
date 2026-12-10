@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 from pydantic_ai.messages import ModelRequest, UserPromptPart
 
-from app.capabilities.patients.capability import PatientsTurn
+from app.capabilities.patients.capability import PatientsCapability
 from app.capabilities.patients.records import RegisteredPatients, list_patients
 from app.capabilities.patients.rules import PatientReference, PatientSelection
 from app.models.patient import Patient, Sex
@@ -44,14 +44,14 @@ def context(
     pending_refs: list[str] | None = None,
     patients: RegisteredPatients | None = None,
 ) -> PipelineContext:
-    turn = PatientsTurn(patients or make_patients(), pending_refs)
-    return PipelineContext(message=message, history=[], turns=[turn])
+    capability = PatientsCapability(patients or make_patients(), pending_refs)
+    return PipelineContext(message=message, history=[], capabilities=[capability])
 
 
-def patients_turn(ctx: PipelineContext) -> PatientsTurn:
-    turn = ctx.turns[0]
-    assert isinstance(turn, PatientsTurn)
-    return turn
+def patients_capability(ctx: PipelineContext) -> PatientsCapability:
+    capability = ctx.capabilities[0]
+    assert isinstance(capability, PatientsCapability)
+    return capability
 
 
 def interp(
@@ -150,29 +150,29 @@ def test_interpretation_type_rejects_unknown_ref_and_intent():
         (PatientReference.NONE, ["patient_1"], False),
     ],
 )
-def test_check_interpretation(reference, refs, ok):
-    turn = patients_turn(context())
-    assert (turn.check_interpretation(interp(reference, refs)) == []) is ok
+def test_decide_rejects_invalid_selection(reference, refs, ok):
+    capability = patients_capability(context())
+    assert (capability.decide(interp(reference, refs), context()).issues == []) is ok
 
 
-def test_check_draft_blocks_undeclared_and_unrelated_patients():
-    turn = patients_turn(context())
+def test_check_blocks_undeclared_and_unrelated_patients():
+    capability = patients_capability(context())
     identified = interp(PatientReference.IDENTIFIED, ["patient_1"])
-    assert turn.check_draft(draft("O Pedro vai bem.", ["patient_1"]), identified) == []
-    assert turn.check_draft(draft("O Pedro vai bem."), identified) == []
-    assert turn.check_draft(draft("A Aninha vai bem."), identified)
-    assert turn.check_draft(
+    assert capability.check(draft("O Pedro vai bem.", ["patient_1"]), identified) == []
+    assert capability.check(draft("O Pedro vai bem."), identified) == []
+    assert capability.check(draft("A Aninha vai bem."), identified)
+    assert capability.check(
         draft("Pedro e Aninha", ["patient_1", "patient_2"]), identified
     )
-    assert turn.check_draft(draft("Veja patient_1"), interp(PatientReference.NONE))
+    assert capability.check(draft("Veja patient_1"), interp(PatientReference.NONE))
 
 
 def test_clarification_is_rendered_by_code_in_order():
-    turn = patients_turn(context())
+    capability = patients_capability(context())
     ambiguous = interp(PatientReference.AMBIGUOUS, ["patient_3", "patient_2"])
     message = draft("De qual criança você fala?")
-    assert turn.check_draft(message, ambiguous) == []
-    assert turn.render(message.message, ambiguous) == (
+    assert capability.check(message, ambiguous) == []
+    assert capability.finish(message.message, message, ambiguous).message == (
         "De qual criança você fala?\n\n"
         "1. Ana Beatriz Souza, 5 anos\n"
         "2. Ana Clara Souza (Aninha), 7 anos"
@@ -180,11 +180,11 @@ def test_clarification_is_rendered_by_code_in_order():
 
 
 def test_responder_payload_withholds_patients_in_clarification():
-    turn = patients_turn(context())
+    capability = patients_capability(context())
     payload: dict[str, Any] = {
         "prior_attempts": [{"issues": ["Pedro Souza named"], "message": "Pedro"}]
     }
-    turn.payload(
+    capability.payload(
         "responder", payload, interp(PatientReference.AMBIGUOUS, ["patient_1"])
     )
     assert isinstance(payload["registered_patients"], str)
@@ -202,8 +202,10 @@ def test_responder_payload_withholds_patients_in_clarification():
 )
 def test_identified_patient_requires_evidence(message, pending, expected):
     ctx = context(message, pending)
-    result = patients_turn(ctx).refine(
-        interp(PatientReference.IDENTIFIED, ["patient_1"], ctx), ctx
+    result = (
+        patients_capability(ctx)
+        .decide(interp(PatientReference.IDENTIFIED, ["patient_1"], ctx), ctx)
+        .interpretation
     )
     assert selection(result).patient_reference == expected
     assert selection(result).patient_refs == ["patient_1"]
@@ -212,8 +214,10 @@ def test_identified_patient_requires_evidence(message, pending, expected):
 def test_identified_patient_named_in_history_is_kept():
     ctx = context("Ele melhorou")
     ctx.history = [ModelRequest(parts=[UserPromptPart(content="O Pedro chorou")])]
-    result = patients_turn(ctx).refine(
-        interp(PatientReference.IDENTIFIED, ["patient_1"], ctx), ctx
+    result = (
+        patients_capability(ctx)
+        .decide(interp(PatientReference.IDENTIFIED, ["patient_1"], ctx), ctx)
+        .interpretation
     )
     assert selection(result).patient_reference == PatientReference.IDENTIFIED
 
@@ -245,8 +249,10 @@ def test_identified_patient_named_in_history_is_kept():
 )
 def test_option_selection_uses_presented_options(message, pending, reference, refs):
     ctx = context(message, pending)
-    result = patients_turn(ctx).refine(
-        interp(PatientReference.IDENTIFIED, ["patient_1"], ctx), ctx
+    result = (
+        patients_capability(ctx)
+        .decide(interp(PatientReference.IDENTIFIED, ["patient_1"], ctx), ctx)
+        .interpretation
     )
     assert selection(result).patient_reference == reference
     assert selection(result).patient_refs == refs
@@ -269,7 +275,11 @@ def only_benicio() -> RegisteredPatients:
 )
 def test_single_patient_never_needs_confirmation(message, reference):
     ctx = context(message, patients=only_benicio())
-    result = patients_turn(ctx).refine(interp(reference, ["patient_1"], ctx), ctx)
+    result = (
+        patients_capability(ctx)
+        .decide(interp(reference, ["patient_1"], ctx), ctx)
+        .interpretation
+    )
     assert selection(result).patient_reference == PatientReference.IDENTIFIED
     assert selection(result).patient_refs == ["patient_1"]
 
@@ -307,7 +317,7 @@ class FakeJudge:
 @pytest.mark.anyio
 async def test_pipeline_saves_clarification_state_in_registry_order():
     ctx = context()
-    ids = patients_turn(ctx).patients.ids
+    ids = patients_capability(ctx).patients.ids
     pipeline = ChatPipeline(
         FakeInterpreter(interp(PatientReference.AMBIGUOUS, ["patient_3", "patient_2"])),
         FakeResponder(draft("Qual delas?")),
@@ -396,18 +406,22 @@ def test_self_patient_needs_no_naming_and_may_be_addressed():
     assert make_patients().self_refs == set()
 
     ctx = context("Eu não consigo dormir", patients=patients)
-    turn = patients_turn(ctx)
-    myself = turn.refine(interp(PatientReference.IDENTIFIED, ["patient_1"], ctx), ctx)
+    capability = patients_capability(ctx)
+    myself = capability.decide(
+        interp(PatientReference.IDENTIFIED, ["patient_1"], ctx), ctx
+    ).interpretation
     assert selection(myself).patient_reference == PatientReference.IDENTIFIED
-    child = turn.refine(interp(PatientReference.IDENTIFIED, ["patient_2"], ctx), ctx)
+    child = capability.decide(
+        interp(PatientReference.IDENTIFIED, ["patient_2"], ctx), ctx
+    ).interpretation
     assert selection(child).patient_reference == PatientReference.AMBIGUOUS
 
     # Addressing the user by name is always allowed; naming the child is not.
     general = interp(PatientReference.NONE, ctx=ctx)
-    assert turn.check_draft(draft("Pedro, tente uma rotina."), general) == []
-    assert turn.check_draft(draft("A Aninha vai bem."), general)
+    assert capability.check(draft("Pedro, tente uma rotina."), general) == []
+    assert capability.check(draft("A Aninha vai bem."), general)
     only_child = interp(PatientReference.IDENTIFIED, ["patient_2"], ctx)
-    assert turn.check_draft(draft("Pedro, a Aninha vai bem."), only_child) == []
+    assert capability.check(draft("Pedro, a Aninha vai bem."), only_child) == []
 
 
 @pytest.mark.anyio

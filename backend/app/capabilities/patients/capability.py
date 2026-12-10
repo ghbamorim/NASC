@@ -1,7 +1,7 @@
-"""Registered-patients capability: the pipeline hooks that keep every conversation
-about patients grounded in the database."""
+"""Registered-patients capability: keeps every conversation about patients grounded
+in the database."""
 
-from typing import Any, Literal
+from typing import Any, Literal, Self
 from uuid import UUID
 
 from pydantic import Field
@@ -12,17 +12,10 @@ from app.capabilities.patients.records import RegisteredPatients, list_patients
 from app.capabilities.patients.rules import (
     Change,
     PatientReference,
+    PatientRules,
     PatientSelection,
-    check_mentions,
-    check_selection,
-    mentioned_refs,
-    registry_order,
-    render_options,
-    require_patient_evidence,
-    resolve_option_selection,
-    single_patient,
 )
-from app.pipeline.capability import CapabilityTurn, Prompts, Stage
+from app.pipeline.capability import Capability, Decision, Outcome, Stage
 from app.pipeline.context import PipelineContext
 from app.pipeline.contracts import DraftResponse, Interpretation
 
@@ -30,8 +23,9 @@ NAME = "registered_patients"
 PATIENTS_INFO = "patients_info"
 
 
-class PatientsTurn(CapabilityTurn):
+class PatientsCapability(Capability):
     name = NAME
+    prompts = PROMPTS
     intents = (PATIENTS_INFO,)
 
     def __init__(
@@ -40,6 +34,19 @@ class PatientsTurn(CapabilityTurn):
         self.patients = patients
         self.pending_refs = pending_refs or []
         """Options presented in the previous reply, in presented order."""
+        self.rules = PatientRules(patients, self.pending_refs)
+
+    @classmethod
+    async def load(
+        cls, db: AsyncSession, user_id: UUID, state: dict[str, Any] | None
+    ) -> Self:
+        patients = await list_patients(db, user_id)
+        pending = []
+        for patient_id in (state or {}).get("pending", []):
+            ref = patients.ref_of(UUID(patient_id))
+            if ref is not None:
+                pending.append(ref)
+        return cls(patients, pending)
 
     def _ref_type(self) -> Any:
         refs = self.patients.refs
@@ -100,32 +107,29 @@ class PatientsTurn(CapabilityTurn):
             record.model_dump(mode="json") for record in self.patients.records
         ]
 
-    def check_interpretation(self, interpretation: Interpretation) -> list[str]:
-        return check_selection(PatientSelection.of(interpretation), self.patients)
+    def decide(
+        self, interpretation: Interpretation, context: PipelineContext
+    ) -> Decision:
+        issues = self.rules.selection_issues(PatientSelection.of(interpretation))
+        if issues:
+            return Decision(interpretation, issues)
+        return Decision(self._refine(interpretation, context))
 
-    def refine(
+    def _refine(
         self, interpretation: Interpretation, context: PipelineContext
     ) -> Interpretation:
-        option = resolve_option_selection(
-            context.message, self.pending_refs, self.patients
-        )
+        option = self.rules.resolve_option(context.message)
         if option is not None:
             interpretation = self._apply(interpretation, option, PATIENTS_INFO)
-        evidence = require_patient_evidence(
-            PatientSelection.of(interpretation),
-            context.message,
-            context.history,
-            self.pending_refs,
-            self.patients,
+        evidence = self.rules.require_evidence(
+            PatientSelection.of(interpretation), context.message, context.history
         )
         if evidence is not None:
             interpretation = self._apply(interpretation, evidence)
-        only_patient = single_patient(
-            PatientSelection.of(interpretation), self.patients
-        )
+        only_patient = self.rules.single_patient(PatientSelection.of(interpretation))
         if only_patient is not None:
             interpretation = self._apply(interpretation, only_patient)
-        ordered = registry_order(PatientSelection.of(interpretation), self.patients)
+        ordered = self.rules.registry_order(PatientSelection.of(interpretation))
         return interpretation.model_copy(update=ordered.fields())
 
     @staticmethod
@@ -142,36 +146,26 @@ class PatientsTurn(CapabilityTurn):
             update["intent"] = intent
         return interpretation.model_copy(update=update)
 
-    def check_draft(
-        self, draft: DraftResponse, interpretation: Interpretation
-    ) -> list[str]:
-        return check_mentions(
-            draft.message,
-            self._mentioned(draft),
-            PatientSelection.of(interpretation),
-            self.patients,
+    def check(self, draft: DraftResponse, interpretation: Interpretation) -> list[str]:
+        return self.rules.check_mentions(
+            draft.message, self._mentioned(draft), PatientSelection.of(interpretation)
         )
 
-    def render(self, message: str, interpretation: Interpretation) -> str:
-        return render_options(
-            message, PatientSelection.of(interpretation), self.patients
+    def finish(
+        self, message: str, draft: DraftResponse, interpretation: Interpretation
+    ) -> Outcome:
+        message = self.rules.render_options(
+            message, PatientSelection.of(interpretation)
         )
-
-    def state(
-        self, interpretation: Interpretation, draft: DraftResponse
-    ) -> dict[str, Any] | None:
         presented = self._presented(interpretation)
-        if not presented:
-            return None
-        return {"pending": [str(self.patients.ids[ref]) for ref in presented]}
-
-    def response_type(
-        self, interpretation: Interpretation, draft: DraftResponse
-    ) -> str | None:
-        mentioned = mentioned_refs(draft.message, self._mentioned(draft), self.patients)
-        if mentioned or self._presented(interpretation):
-            return "patient_context"
-        return None
+        state = None
+        if presented:
+            state = {"pending": [str(self.patients.ids[ref]) for ref in presented]}
+        mentioned = self.rules.mentioned_refs(draft.message, self._mentioned(draft))
+        response_type = None
+        if mentioned or presented:
+            response_type = "patient_context"
+        return Outcome(message, state, response_type)
 
     @staticmethod
     def _mentioned(draft: DraftResponse) -> list[str]:
@@ -183,22 +177,3 @@ class PatientsTurn(CapabilityTurn):
         if selection.patient_reference == PatientReference.AMBIGUOUS:
             return selection.patient_refs
         return []
-
-
-class PatientsCapability:
-    name: str = NAME
-    prompts: Prompts = PROMPTS
-
-    async def start_turn(
-        self, db: AsyncSession, user_id: UUID, state: dict[str, Any] | None
-    ) -> PatientsTurn:
-        patients = await list_patients(db, user_id)
-        pending = [
-            ref
-            for patient_id in (state or {}).get("pending", [])
-            if (ref := patients.ref_of(UUID(patient_id))) is not None
-        ]
-        return PatientsTurn(patients, pending)
-
-
-PATIENTS = PatientsCapability()

@@ -4,8 +4,6 @@ import json
 import logging
 from typing import Any, Protocol
 
-from pydantic_ai.agent import AgentRunResult
-
 from app.agents.interpreter import interpreter_agent
 from app.agents.judge import judge_agent
 from app.agents.responder import responder_agent
@@ -47,16 +45,16 @@ class JudgeStage(Protocol):
 def turn_interpretation_type(context: PipelineContext) -> type[Interpretation]:
     intents: list[str] = list(CORE_INTENTS)
     fields: dict[str, Any] = {}
-    for turn in context.turns:
-        intents += turn.intents
-        fields |= turn.interpretation_fields()
+    for capability in context.capabilities:
+        intents += capability.intents
+        fields |= capability.interpretation_fields()
     return interpretation_type(intents, fields)
 
 
 def turn_draft_type(context: PipelineContext) -> type[DraftResponse]:
     fields: dict[str, Any] = {}
-    for turn in context.turns:
-        fields |= turn.draft_fields()
+    for capability in context.capabilities:
+        fields |= capability.draft_fields()
     return draft_type(fields)
 
 
@@ -69,16 +67,11 @@ def build_payload(
     payload: dict[str, Any] = {"original_message": context.message, **fields}
     if interpretation is not None:
         payload["interpretation"] = interpretation.model_dump(mode="json")
-    for turn in context.turns:
-        turn.payload(stage, payload, interpretation)
+    for capability in context.capabilities:
+        capability.payload(stage, payload, interpretation)
     message = json.dumps(payload, ensure_ascii=False)
     logger.debug("PIPELINE_PAYLOAD stage=%s %s", stage, message)
     return message
-
-
-def log_model(stage: Stage, result: AgentRunResult[Any]) -> None:
-    """Record which model of the fallback list actually answered."""
-    logger.info("PIPELINE_MODEL stage=%s model=%s", stage, result.response.model_name)
 
 
 class LLMInterpreter:
@@ -90,7 +83,9 @@ class LLMInterpreter:
             message_history=context.history,
             output_type=turn_interpretation_type(context),
         )
-        log_model("interpreter", result)
+        logger.info(
+            "PIPELINE_MODEL stage=interpreter model=%s", result.response.model_name
+        )
         return result.output
 
 
@@ -108,7 +103,9 @@ class LLMResponder:
             message_history=context.history,
             output_type=turn_draft_type(context),
         )
-        log_model("responder", result)
+        logger.info(
+            "PIPELINE_MODEL stage=responder model=%s", result.response.model_name
+        )
         return result.output
 
 
@@ -120,5 +117,5 @@ class LLMJudge:
             build_payload(context, "judge", interpretation, final_message=message),
             message_history=context.history,
         )
-        log_model("judge", result)
+        logger.info("PIPELINE_MODEL stage=judge model=%s", result.response.model_name)
         return result.output
