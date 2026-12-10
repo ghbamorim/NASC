@@ -42,13 +42,11 @@ def create_gemini_agent[DepsT, OutputT](
     deps_type: type[DepsT] = NoneType,
     output_type: type[OutputT] = str,
 ) -> Agent[DepsT, OutputT]:
-    model = CooldownFallbackModel(
-        *[
-            gemini_model(name, key_index)
-            for name in models
-            for key_index in range(len(providers))
-        ]
-    )
+    pairs = []
+    for name in models:
+        for key_index in range(len(providers)):
+            pairs.append(gemini_model(name, key_index))
+    model = CooldownFallbackModel(*pairs)
 
     return Agent(
         model,

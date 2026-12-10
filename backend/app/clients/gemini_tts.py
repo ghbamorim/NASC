@@ -20,11 +20,10 @@ class GeminiTTSClient:
     async def synthesize(self, text: str) -> bytes:
         last_error: Exception | None = None
 
-        pairs = [
-            (model, key_index)
-            for model in settings.gemini_tts_models
-            for key_index in range(len(clients))
-        ]
+        pairs = []
+        for model in settings.gemini_tts_models:
+            for key_index in range(len(clients)):
+                pairs.append((model, key_index))
         # Same queue as the agents: pairs in cooldown go last.
         pairs.sort(key=lambda pair: self.cooling_until.get(pair, 0) > time.monotonic())
 
