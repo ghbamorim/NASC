@@ -3,14 +3,14 @@ from typing import Any
 
 from pydantic_ai.messages import ModelMessage
 
-from app.pipeline.capability import CapabilityTurn
+from app.pipeline.capability import Capability
 
 
 @dataclass
 class PipelineContext:
     message: str
     history: list[ModelMessage]
-    turns: list[CapabilityTurn] = field(default_factory=list)
+    capabilities: list[Capability] = field(default_factory=list)
     """Registered capabilities, loaded for this turn."""
 
 

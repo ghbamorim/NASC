@@ -104,10 +104,8 @@ class ChatService:
             if conversation.messages and conversation.messages[-1].role == "assistant":
                 previous_state = conversation.messages[-1].pipeline_state or {}
 
-        turns = [
-            await capability.start_turn(
-                self.db, user_id, previous_state.get(capability.name)
-            )
+        capabilities = [
+            await capability.load(self.db, user_id, previous_state.get(capability.name))
             for capability in CAPABILITIES
         ]
 
@@ -117,7 +115,7 @@ class ChatService:
                     PipelineContext(
                         message=message,
                         history=history,
-                        turns=turns,
+                        capabilities=capabilities,
                     )
                 )
 
