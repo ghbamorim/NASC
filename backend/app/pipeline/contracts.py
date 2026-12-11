@@ -6,8 +6,6 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, create_model, model_validator
 
-CORE_INTENTS = ("caregiver_support", "out_of_scope")
-
 
 class Interpretation(BaseModel):
     model_config = ConfigDict(extra="forbid")

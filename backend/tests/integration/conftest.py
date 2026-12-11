@@ -132,13 +132,11 @@ def judge_model(database_url: str) -> Any:
     from app.core.model_cooldown import CooldownFallbackModel
     from app.core.settings import settings
 
-    return CooldownFallbackModel(
-        *[
-            gemini_model(name, key)
-            for name in settings.gemini_chat_models
-            for key in range(len(providers))
-        ]
-    )
+    pairs = []
+    for name in settings.gemini_chat_models:
+        for key in range(len(providers)):
+            pairs.append(gemini_model(name, key))
+    return CooldownFallbackModel(*pairs)
 
 
 @pytest.fixture(scope="session")

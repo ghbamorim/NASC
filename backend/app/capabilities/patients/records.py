@@ -134,9 +134,8 @@ class RegisteredPatients:
         terms = {r.name for r in self.records} | {
             r.nickname for r in self.records if r.nickname
         }
-        terms |= {
-            part for r in self.records for part in r.name.split() if len(part) >= 3
-        }
+        for record in self.records:
+            terms |= {part for part in record.name.split() if len(part) >= 3}
         for term in sorted(terms, key=len, reverse=True):
             pattern = r"\b" + re.escape(term) + r"\b"
             text = re.sub(pattern, "[criança]", text, flags=re.IGNORECASE)

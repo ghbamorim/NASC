@@ -10,7 +10,6 @@ from app.agents.responder import responder_agent
 from app.pipeline.capability import Stage
 from app.pipeline.context import PipelineContext
 from app.pipeline.contracts import (
-    CORE_INTENTS,
     DraftResponse,
     Interpretation,
     Review,
@@ -43,7 +42,7 @@ class JudgeStage(Protocol):
 
 
 def turn_interpretation_type(context: PipelineContext) -> type[Interpretation]:
-    intents: list[str] = list(CORE_INTENTS)
+    intents: list[str] = ["caregiver_support", "out_of_scope"]
     fields: dict[str, Any] = {}
     for capability in context.capabilities:
         intents += capability.intents

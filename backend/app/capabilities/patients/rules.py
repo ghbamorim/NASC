@@ -14,8 +14,6 @@ from pydantic_ai.messages import ModelMessage
 
 from app.capabilities.patients.records import RegisteredPatients, normalize_text
 
-REF_PATTERN = re.compile(r"\bpatient_\d+\b", re.IGNORECASE)
-
 OPTION_WORDS = {
     "um": 1, "uma": 1, "primeiro": 1, "primeira": 1,
     "dois": 2, "duas": 2, "segundo": 2, "segunda": 2,
@@ -23,10 +21,6 @@ OPTION_WORDS = {
     "quatro": 4, "quarto": 4, "quarta": 4,
     "cinco": 5, "quinto": 5, "quinta": 5,
 }  # fmt: skip
-OPTION_PATTERN = re.compile(
-    r"^(?:(?:e|eh|quero|a|o|opcao|numero|num|n|no)\s+)*"
-    r"(\d+|" + "|".join(OPTION_WORDS) + r")$"
-)
 
 
 class PatientReference(StrEnum):
@@ -71,7 +65,11 @@ def history_text(history: list[ModelMessage]) -> str:
 
 def selected_option(message: str) -> int | None:
     """Option number when the whole message is a selection like "3" or "a segunda"."""
-    match = OPTION_PATTERN.match(normalize_text(message))
+    match = re.match(
+        r"^(?:(?:e|eh|quero|a|o|opcao|numero|num|n|no)\s+)*"
+        r"(\d+|" + "|".join(OPTION_WORDS) + r")$",
+        normalize_text(message),
+    )
     if match is None:
         return None
     value = match.group(1)
@@ -200,7 +198,7 @@ class PatientRules:
         self, message: str, mentioned: list[str], selection: PatientSelection
     ) -> list[str]:
         issues: list[str] = []
-        if REF_PATTERN.search(message):
+        if re.search(r"\bpatient_\d+\b", message, re.IGNORECASE):
             issues.append("Message exposes an internal child reference")
         declared = set(mentioned)
         unknown = declared - set(self.patients.refs)
