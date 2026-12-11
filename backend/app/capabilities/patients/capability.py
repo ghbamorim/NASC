@@ -19,12 +19,11 @@ from app.pipeline.capability import Capability, Decision, Outcome, Stage
 from app.pipeline.context import PipelineContext
 from app.pipeline.contracts import DraftResponse, Interpretation
 
-NAME = "registered_patients"
 PATIENTS_INFO = "patients_info"
 
 
 class PatientsCapability(Capability):
-    name = NAME
+    name = "registered_patients"
     prompts = PROMPTS
     intents = (PATIENTS_INFO,)
 
@@ -38,7 +37,11 @@ class PatientsCapability(Capability):
 
     @classmethod
     async def load(
-        cls, db: AsyncSession, user_id: UUID, state: dict[str, Any] | None
+        cls,
+        db: AsyncSession,
+        user_id: UUID,
+        state: dict[str, Any] | None,
+        loaded: list[Capability],
     ) -> Self:
         patients = await list_patients(db, user_id)
         pending = []

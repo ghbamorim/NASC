@@ -6,7 +6,8 @@ app.capabilities. The pipeline core never knows what a capability is about: on e
 turn it loads one instance per registered capability and calls its methods, in this
 order:
 
-1. load: authoritative data for the turn (database, state of the last reply).
+1. load: authoritative data for the turn (database, state of the last reply, and
+   the capabilities loaded before it, in registration order).
 2. interpretation_fields / draft_fields: extra output the models must produce.
 3. payload: what each model sees.
 4. decide: code rules on the interpretation (reject it, or correct it).
@@ -70,9 +71,16 @@ class Capability(ABC):
     @classmethod
     @abstractmethod
     async def load(
-        cls, db: AsyncSession, user_id: UUID, state: dict[str, Any] | None
+        cls,
+        db: AsyncSession,
+        user_id: UUID,
+        state: dict[str, Any] | None,
+        loaded: list["Capability"],
     ) -> Self:
-        """Load authoritative data for this turn, with the state of the last reply."""
+        """Load authoritative data for this turn, with the state of the last reply.
+
+        loaded holds the capabilities registered before this one, already loaded for
+        this turn, so their data can be reused instead of loaded again."""
 
     def interpretation_fields(self) -> dict[str, Any]:
         """Extra fields the interpreter must produce (pydantic create_model specs)."""

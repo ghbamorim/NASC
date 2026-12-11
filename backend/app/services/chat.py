@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.capabilities import CAPABILITIES
 from app.core.settings import settings
+from app.pipeline.capability import Capability
 from app.pipeline.context import PipelineContext, PipelineResult
 from app.pipeline.orchestrator import FALLBACK_MESSAGE, ChatPipeline
 from app.repositories.conversation import ConversationRepository
@@ -104,10 +105,12 @@ class ChatService:
             if conversation.messages and conversation.messages[-1].role == "assistant":
                 previous_state = conversation.messages[-1].pipeline_state or {}
 
-        capabilities = [
-            await capability.load(self.db, user_id, previous_state.get(capability.name))
-            for capability in CAPABILITIES
-        ]
+        capabilities: list[Capability] = []
+        for capability in CAPABILITIES:
+            last_state = previous_state.get(capability.name)
+            capabilities.append(
+                await capability.load(self.db, user_id, last_state, capabilities)
+            )
 
         try:
             async with asyncio.timeout(settings.gemini_chat_timeout_seconds):

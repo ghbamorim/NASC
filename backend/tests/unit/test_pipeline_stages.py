@@ -51,7 +51,9 @@ class MinimalCapability(Capability):
     prompts = Prompts(shared="", interpreter="", responder="", judge="")
 
     @classmethod
-    async def load(cls, db: Any, user_id: Any, state: Any) -> "MinimalCapability":
+    async def load(
+        cls, db: Any, user_id: Any, state: Any, loaded: Any
+    ) -> "MinimalCapability":
         return cls()
 
     def decide(self, interpretation: Any, context: Any) -> Decision:
@@ -60,7 +62,7 @@ class MinimalCapability(Capability):
 
 @pytest.mark.anyio
 async def test_capability_defaults_are_no_ops():
-    capability = await MinimalCapability.load(None, None, None)
+    capability = await MinimalCapability.load(None, None, None, [])
     interpretation = interp(PatientReference.NONE)
     message = DraftResponse(message="oi")
     payload: dict[str, Any] = {}
@@ -172,9 +174,9 @@ async def test_load_restores_known_pending_patients(db, monkeypatch):
         "app.capabilities.patients.capability.list_patients", list_patients
     )
     state = {"pending": [str(patients.ids["patient_2"]), str(uuid4())]}
-    capability = await PatientsCapability.load(db, uuid4(), state)
+    capability = await PatientsCapability.load(db, uuid4(), state, [])
     assert capability.pending_refs == ["patient_2"]
-    assert (await PatientsCapability.load(db, uuid4(), None)).pending_refs == []
+    assert (await PatientsCapability.load(db, uuid4(), None, [])).pending_refs == []
 
 
 def test_pipeline_requires_positive_attempts():
