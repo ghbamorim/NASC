@@ -1,7 +1,6 @@
 """Deterministic rules of the diagnosis proposal: what was collected, what is
 missing and the summary. Nothing here is decided by the model."""
 
-import re
 from datetime import date
 from enum import StrEnum
 
@@ -71,6 +70,25 @@ def normalize_code(code: str) -> str:
     return "".join(code.split()).upper()
 
 
+def date_written(value: date, text: str) -> bool:
+    """Whether the normalized text states this full date: its day, its month (as a
+    number or by name) and its year (with four or two digits). Other numbers in the
+    message, such as those of a CID code, do not count."""
+    words = text.split()
+    months = (
+        "janeiro", "fevereiro", "marco", "abril", "maio", "junho",
+        "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+    )  # fmt: skip
+    day = str(value.day) in words or f"{value.day:02d}" in words
+    month = (
+        str(value.month) in words
+        or f"{value.month:02d}" in words
+        or months[value.month - 1] in words
+    )
+    year = str(value.year) in words or f"{value.year % 100:02d}" in words
+    return day and month and year
+
+
 def written_by_user(informed: Informed, message: str) -> Informed:
     """Keep only data the message states: the model may extract, never complete."""
     written = normalize_code(message)
@@ -88,14 +106,10 @@ def written_by_user(informed: Informed, message: str) -> Informed:
                 if professional and normalize_text(professional) in text
                 else None
             ),
-            # A date can only come from a message that states one.
             "diagnosis_date": (
                 informed.diagnosis_date
-                if re.search(
-                    r"\d|\b(hoje|ontem|janeiro|fevereiro|marco|abril|maio|junho"
-                    r"|julho|agosto|setembro|outubro|novembro|dezembro)\b",
-                    text,
-                )
+                if informed.diagnosis_date
+                and date_written(informed.diagnosis_date, text)
                 else None
             ),
         }

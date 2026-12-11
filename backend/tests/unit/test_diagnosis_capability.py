@@ -118,7 +118,28 @@ def test_only_data_written_by_the_user_is_kept():
     assert dropped.diagnosis_codes == []
     assert dropped.diagnosis_professional is None
     assert dropped.diagnosis_date is None
-    assert written_by_user(informed, "foi em março").diagnosis_date == date(2024, 3, 10)
+    # The date is kept only when the message states that full date.
+    assert written_by_user(informed, "foi em março").diagnosis_date is None
+
+
+@pytest.mark.parametrize(
+    ("message", "kept"),
+    [
+        ("em 10/03/2024", True),
+        ("em 10/3/24", True),
+        ("no dia 10 de março de 2024", True),
+        ("em 2024-03-10", True),
+        ("Quero registrar o F84.0", False),  # CID digits are not a date
+        ("em março de 2024", False),  # no day
+        ("no dia 10/03", False),  # no year
+        ("em 11/03/2024", False),  # another day
+        ("ontem", False),
+    ],
+)
+def test_date_is_kept_only_when_written(message, kept):
+    informed = Informed(diagnosis_date=date(2024, 3, 10))
+    result = written_by_user(informed, message).diagnosis_date
+    assert (result == date(2024, 3, 10)) is kept
 
 
 def test_summary_is_a_table_of_the_informed_data():
